@@ -102,9 +102,9 @@ const flame = (x, y, begin, s = 1) => `<g transform="translate(${x} ${y}) scale(
   <animateTransform attributeName="transform" type="scale" values="1 1;.9 1.18;1.05 .92;1 1" dur=".36s" begin="${begin}s" repeatCount="indefinite"/>
   <path d="M0 0 C-12 -6 -8 -22 0 -36 C3 -24 14 -18 10 -3 C8 0 3 1 0 0Z" fill="#FF7A30"/><path d="M1 -2 C-5 -6 -3 -14 1 -21 C3 -13 8 -10 5 -3Z" fill="#FFD23F"/></g></g>`;
 
-const word = (x, y, t, begin, { color = RED, size = 18, loop = 0 } = {}) => `<g transform="translate(${x} ${y})"><g transform="scale(0)">${pop(begin)}
+const word = (x, y, t, begin, { color = RED, size = 18, loop = 0, anchor = 'middle' } = {}) => `<g transform="translate(${x} ${y})"><g transform="scale(0)">${pop(begin)}
   <g>${loop ? `<animateTransform attributeName="transform" type="scale" values="1;1.18;1" dur="${loop}s" begin="${begin + 0.45}s" repeatCount="indefinite"/>` : ''}
-  <text text-anchor="middle" dominant-baseline="middle" font-size="${size}" font-weight="900" fill="${color}" stroke="#fff" stroke-width="4" paint-order="stroke">${t}</text></g></g></g>`;
+  <text text-anchor="${anchor}" dominant-baseline="middle" font-size="${size}" font-weight="900" fill="${color}" stroke="#fff" stroke-width="4" paint-order="stroke">${t}</text></g></g></g>`;
 
 const tea = (x, y) => `<g transform="translate(${x} ${y})">
   ${[5, 11].map((sx, i) => `<path d="M${sx} -4 q-3 -4 0 -8 q3 -4 0 -8" stroke="#AAB2BF" stroke-width="1.5" fill="none" opacity="0">
@@ -135,27 +135,44 @@ function rain(cx, top, heavy) {
     ${drops}</g>`;
 }
 
-// opts.need: 본전까지 필요한 본주 변화(0~), opts.up: 본주가 올라야 하면 true(인버스면 false)
-export function stage(loss, cheer, comfort, { need = 0, up = true } = {}) {
-  const recovered = loss <= 0;
+const fmt = (n) => new Intl.NumberFormat('ko-KR', { maximumFractionDigits: n >= 100 ? 0 : 2 }).format(n);
+
+// opts: need 본전까지 필요한 본주 변화(0~), up 본주가 올라야 하면 true, buy·cur 실제 가격, L 배수
+// 차트는 실제 숫자로 그려요: 세로축은 가격 비율 그대로, 오른쪽 회복선은 ETF = 지금가 × (1 + 본주 변화)^배수 공식이에요.
+// shortcut: 왼쪽 하락 구간의 작은 출렁임만 모양이에요(과거 시세가 없어서). 시세 계약이 되면 실제 가격 기록으로 바꿔요.
+export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cur = 100 * (1 - loss), L = up ? 2 : -2 } = {}) {
+  const recovered = cur >= buy;
   const m = recovered ? 'happy' : mood(loss);
   const sad = m === 'gloomy' || m === 'down';
-  const y0 = 40, yl = y0 + Math.min(Math.max(loss, 0.04), 0.97) * 118, xl = 172, g = sad ? 362 : 300;
-  const pts = Array.from({ length: 10 }, (_, i) => {
-    const t = i / 9, x = 18 + t * (xl - 18);
-    const wig = i && i < 9 ? (i % 2 ? -1 : 1) * 9 * (1 - t * 0.6) : 0;
-    const y = recovered ? y0 + 26 - t * 34 + wig * 0.6 : y0 + (yl - y0) * t ** 2.3 + wig;
-    return [x, y];
+  const g = sad ? 410 : 372;
+  const X0 = 18, XM = 92, X1 = 296, TOP = 48, BOT = 168;
+  const hi = Math.max(buy, cur) * 1.04;
+  const yOf = (pr) => TOP + ((hi - pr) / hi) * (BOT - TOP); // 세로축은 0원부터라 하락 높이가 실제 비율 그대로예요
+  const yb = yOf(buy), yc = yOf(cur);
+  const drop = Array.from({ length: 7 }, (_, i) => {
+    const t = i / 6, wig = i && i < 6 ? (i % 2 ? -1 : 1) * 3.5 : 0;
+    return [X0 + t * (XM - X0), yb + (yc - yb) * t ** 1.5 + wig];
   });
-  const [ex, ey] = pts[9];
-  const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-  const area = `M18 ${y0} L${line.replace(/ /g, ' L')} L${ex.toFixed(1)} 186 L18 186 Z`;
-  // 우울할수록 회복선은 느리고 흐리게 그려서 본전이 멀게 느껴지게 해요
+  const dropPts = drop.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const sign = up ? 1 : -1;
+  // 회복선: 본주가 0 → need 만큼 움직일 때의 실제 ETF 가격
+  const rec = Array.from({ length: 31 }, (_, i) => {
+    const t = i / 30, pr = cur * (1 + need * t) ** L; // need는 인버스면 음수예요
+    return `${(XM + t * (X1 - XM)).toFixed(1)},${yOf(pr).toFixed(1)}`;
+  }).join(' ');
   const needColor = up ? RED : BLUE;
   const recDur = { happy: 1.1, strain: 1.4, gloomy: 2, down: 2.6 }[m];
-  const recOpacity = { happy: 1, strain: 0.9, gloomy: 0.6, down: 0.4 }[m];
-  const rec = `M${xl} ${yl.toFixed(1)} C${xl + 52} ${yl.toFixed(1)} ${xl + 70} ${y0 + 22} 296 ${y0}`;
+  const recOpacity = { happy: 1, strain: 0.9, gloomy: 0.65, down: 0.45 }[m];
   const flagAt = recovered ? 0.9 : 1.1 + recDur;
+  const sp = (x) => `${sign > 0 ? '+' : '−'}${pct(x)}%`;
+  // 본주 ±10% 지점 표시(본전까지 15%보다 멀 때만)
+  const tickPr = cur * (1 + sign * 0.1) ** L, tickX = XM + (0.1 / (Math.abs(need) || 1)) * (X1 - XM);
+  const tickMark = !recovered && Math.abs(need) > 0.15
+    ? `<g opacity="0">${hidden(1.1 + recDur)}
+        <circle cx="${tickX.toFixed(1)}" cy="${yOf(tickPr).toFixed(1)}" r="4" fill="#fff" stroke="${needColor}" stroke-width="2"/>
+        <circle cx="${XM + 4}" cy="${BOT + 55}" r="4" fill="#fff" stroke="${needColor}" stroke-width="2"/>
+        <text x="${XM + 13}" y="${BOT + 59}" font-size="11" fill="#4E5968">본주 ${sp(0.1)}면 내 손익 ${(tickPr / buy - 1 >= 0 ? '+' : '−') + pct(tickPr / buy - 1)}%</text></g>`
+    : '';
 
   let fig = '';
   if (m === 'happy') {
@@ -174,34 +191,32 @@ export function stage(loss, cheer, comfort, { need = 0, up = true } = {}) {
   }
   if (m === 'happy' && cheer >= 2) fig = flame(70, g, 1.3) + flame(250, g, 1.45) + fig;
 
-  return `<svg viewBox="0 0 320 ${g + 6}" role="img" aria-label="${recovered ? '가격선이 매수가 위로 올라와 본전 깃발에 닿았어요' : `가격이 매수가에서 ${pct(loss)}% 떨어졌고, 본주가 ${pct(need)}% ${up ? '오르면' : '내리면'} 본전 깃발에 닿아요`}">
-  <defs>
-    <linearGradient id="crashFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${BLUE}" stop-opacity=".22"/><stop offset="1" stop-color="${BLUE}" stop-opacity="0"/></linearGradient>
-  </defs>
-  ${sad ? `<rect x="0" y="196" width="320" height="${g - 196}" fill="${m === 'down' ? '#E5E8EB' : '#F2F4F6'}" opacity="0"><animate attributeName="opacity" values="0;1" dur="1s" begin="1s" fill="freeze"/></rect>` : ''}
+  return `<svg viewBox="0 0 320 ${g + 6}" role="img" aria-label="${recovered ? `매수가 ${fmt(buy)}보다 지금 가격 ${fmt(cur)}이 높아요` : `매수가 ${fmt(buy)}에서 ${fmt(cur)}로 ${pct(loss)}% 떨어졌고, 본주가 ${pct(need)}% ${up ? '오르면' : '내리면'} 본전이에요`}">
+  ${sad ? `<rect x="0" y="240" width="320" height="${g - 240}" fill="${m === 'down' ? '#E5E8EB' : '#F2F4F6'}" opacity="0"><animate attributeName="opacity" values="0;1" dur="1s" begin="1s" fill="freeze"/></rect>` : ''}
   <g>
-    <animateTransform attributeName="transform" type="translate" values="0 0;-5 2;5 -2;-3 1;2 0;0 0" dur=".36s" begin=".9s" fill="freeze"/>
-    <path d="M18 ${y0} H300" stroke="#C9CED6" stroke-width="1.5" stroke-dasharray="4 4"/>
-    <text x="18" y="${y0 - 9}" font-size="11" fill="#6B7684">내 매수가</text>
-    <path d="${area}" fill="url(#crashFill)" opacity="0"><animate attributeName="opacity" values="0;1" dur=".5s" begin=".7s" fill="freeze"/></path>
-    <polyline points="${line}" fill="none" stroke="${BLUE}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1">
-      <animate attributeName="stroke-dashoffset" values="1;0" dur=".9s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".55 0 .9 .4"/></polyline>
+    <animateTransform attributeName="transform" type="translate" values="0 0;-4 2;4 -2;-2 1;0 0" dur=".32s" begin=".7s" fill="freeze"/>
+    <path d="M${X0} ${yb.toFixed(1)} H${X1}" stroke="#C9CED6" stroke-width="1.5" stroke-dasharray="4 4"/>
+    <text x="${X0}" y="${(yb - 8).toFixed(1)}" font-size="11" fill="#6B7684">매수가 ${fmt(buy)}</text>
+    <polyline points="${dropPts}" fill="none" stroke="${recovered ? RED : BLUE}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1">
+      <animate attributeName="stroke-dashoffset" values="1;0" dur=".7s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".55 0 .9 .4"/></polyline>
+    <circle cx="${XM}" cy="${yc.toFixed(1)}" r="5" fill="${recovered ? RED : BLUE}" stroke="#fff" stroke-width="2" opacity="0">${hidden(0.68)}</circle>
     ${recovered ? '' : `
-    <circle cx="${xl}" cy="${yl.toFixed(1)}" r="6" fill="none" stroke="${BLUE}" stroke-width="2" opacity="0">
-      <animate attributeName="r" values="6;26" dur=".7s" begin=".9s;1.6s" ${EASE_OUT} keyTimes="0;1"/>
-      <animate attributeName="opacity" values=".7;0" dur=".7s" begin=".9s;1.6s"/></circle>
-    <g transform="translate(${xl} ${yl.toFixed(1)})" opacity="0">${hidden(0.9)}<animate attributeName="opacity" values="1;0" dur=".5s" begin="1.15s" fill="freeze"/>
-      <g transform="scale(.4)"><animateTransform attributeName="transform" type="scale" values=".4;1.15" dur=".45s" begin=".9s" fill="freeze" ${EASE_OUT} keyTimes="0;1"/>
-      ${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<path d="M0 -12 V-21" transform="rotate(${a})" stroke="${BLUE}" stroke-width="3" stroke-linecap="round"/>`).join('')}</g></g>
+    <circle cx="${XM}" cy="${yc.toFixed(1)}" r="5" fill="none" stroke="${BLUE}" stroke-width="2" opacity="0">
+      <animate attributeName="r" values="5;20" dur=".6s" begin=".7s" ${EASE_OUT} keyTimes="0;1"/>
+      <animate attributeName="opacity" values=".7;0" dur=".6s" begin=".7s"/></circle>
+    ${word(XM, Math.min(yc + 20, BOT + 8), `지금 ${fmt(cur)} · −${pct(loss)}%`, 0.7, { color: BLUE, size: 13 })}
     <g opacity="${recOpacity}">
-      <path d="${rec}" fill="none" stroke="${needColor}" stroke-width="12" stroke-linecap="round" opacity="0"><animate attributeName="opacity" values="0;.14" dur=".6s" begin="${1.1 + recDur / 2}s" fill="freeze"/></path>
-      <path d="${rec}" fill="none" stroke="${needColor}" stroke-width="${sad ? 3 : 4}" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1">
-        <animate attributeName="stroke-dashoffset" values="1;0" dur="${recDur}s" begin="1.1s" fill="freeze" ${EASE_OUT} keyTimes="0;1"/></path>
+      <polyline points="${rec}" fill="none" stroke="${needColor}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0"><animate attributeName="opacity" values="0;.12" dur=".6s" begin="${1.1 + recDur / 2}s" fill="freeze"/></polyline>
+      <polyline points="${rec}" fill="none" stroke="${needColor}" stroke-width="${sad ? 2.5 : 3.5}" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1">
+        <animate attributeName="stroke-dashoffset" values="1;0" dur="${recDur}s" begin="1.1s" fill="freeze" ${EASE_OUT} keyTimes="0;1"/></polyline>
     </g>
-    ${word(xl - 30, yl + 16, `−${pct(loss)}%`, 0.9, { color: BLUE, size: sad ? 20 : 17 })}
-    ${word(234, (y0 + yl) / 2 - 4, `${up ? '+' : '−'}${pct(need)}%`, 1.1 + recDur * 0.55, { color: needColor, size: 24 })}`}
-    <circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="5.5" fill="${BLUE}" stroke="#fff" stroke-width="2" opacity="0">${hidden(0.85)}</circle>
-    <g transform="translate(296 ${y0})"><g transform="scale(0)">${pop(flagAt)}
+    ${tickMark}
+    ${word(X1 - 32, yb - 16, `본주 ${sp(need)}면 본전`, 1.1 + recDur * 0.6, { color: needColor, size: 16, anchor: 'end' })}
+    <g font-size="10" fill="#8B95A1" opacity="0">${hidden(1.1)}
+      <path d="M${XM} ${BOT + 24} H${X1}" stroke="#E5E8EB" stroke-width="1.5"/>
+      ${[0, 0.5, 1].map((t) => `<path d="M${(XM + t * (X1 - XM)).toFixed(1)} ${BOT + 21} v6" stroke="#C9CED6" stroke-width="1.5"/><text x="${(XM + t * (X1 - XM)).toFixed(1)}" y="${BOT + 38}" text-anchor="${t === 1 ? 'end' : t ? 'middle' : 'start'}">${t ? sp(need * t) : '본주 0%'}</text>`).join('')}
+    </g>`}
+    <g transform="translate(${X1} ${yb.toFixed(1)})"><g transform="scale(0)">${pop(flagAt)}
       <path d="M0 4 V-30" stroke="${ANT}" stroke-width="2.5" stroke-linecap="round"/>
       <path d="M1 -30 C-8 -33 -14 -26 -26 -29 V-13 C-14 -10 -8 -17 1 -14 Z" fill="#F2B33D">
         ${sad ? '' : `<animate attributeName="d" values="M1 -30 C-8 -33 -14 -26 -26 -29 V-13 C-14 -10 -8 -17 1 -14 Z;M1 -30 C-8 -26 -14 -33 -26 -28 V-12 C-14 -17 -8 -10 1 -14 Z;M1 -30 C-8 -33 -14 -26 -26 -29 V-13 C-14 -10 -8 -17 1 -14 Z" dur=".9s" begin="${flagAt + 0.3}s" repeatCount="indefinite"/>`}</path>

@@ -114,7 +114,7 @@ export function App() {
       big = '이미 본전 이상이에요';
       say = '수고했어요!';
       sub = '내 매수가보다 지금 가격이 높아요.';
-      svg = stage(0, 0, 0);
+      svg = stage(0, 0, 0, { buy: calc.buy, cur: calc.cur, L: calc.L, up: calc.L > 0 });
     } else {
       const { comfort, cheer } = scene(r.loss, r.under);
       const up = calc.L > 0;
@@ -125,7 +125,7 @@ export function App() {
       );
       say = COMFORT[comfort][0];
       sub = cheer < 0 || comfort >= 2 ? COMFORT[comfort][1] : `${COMFORT[comfort][1]} ${CHEER[Math.min(cheer, comfort)]}`;
-      svg = stage(r.loss, cheer, comfort, { need: r.under, up: calc.L > 0 });
+      svg = stage(r.loss, cheer, comfort, { need: r.under, up: calc.L > 0, buy: calc.buy, cur: calc.cur, L: calc.L });
     }
   }
 
