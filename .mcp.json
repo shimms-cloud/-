@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "apps-in-toss-docs": {
+      "type": "http",
+      "url": "https://developers-apps-in-toss.toss.im/~gitbook/mcp"
+    }
+  }
+}
