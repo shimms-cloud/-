@@ -1,5 +1,12 @@
 {
   "skills": {
+    "SVG Logo Designer": {
+      "commit": "ca7fbd0e07f824b119030f323da3409bc779f9bc",
+      "computedHash": "e418b0b698948259a10a537a46e81b61ae385dd508889c267c2b3b7acd6680cc",
+      "skillPath": "svg-logo-designer/SKILL.md",
+      "source": "rknall/claude-skills",
+      "sourceType": "github"
+    },
     "ait-api-sdk": {
       "commit": "2db6990aa195ef2f6b2ebe4b83a5067fdeb483d8",
       "computedHash": "d1f5886a53878cb2c98cb0e396bbd2ed7243557a706c59008b3792a60b475a5e",
@@ -8,12 +15,33 @@
       "source": "freckie/skills",
       "sourceType": "github"
     },
+    "emil-design-eng": {
+      "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+      "computedHash": "04a0079d8c7ffa2223872da7ec4422608ceefa5e07b714355ed9b7000c028b3d",
+      "skillPath": "skills/emil-design-eng/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
     "find-skills": {
       "commit": "fbf1a44bbc4ba991ba6efdba08580f82dbbb8c75",
       "computedHash": "086d3f24dca49df6242c5f2d432acebbea2bb20e0a3078df6f03edd02347698d",
       "installMode": "copy",
       "skillPath": "skills/find-skills/SKILL.md",
       "source": "vercel-labs/skills",
+      "sourceType": "github"
+    },
+    "impeccable": {
+      "commit": "509ebf43a9540fce3ce67f904ce05768db76649d",
+      "computedHash": "b8aa2b17eacffd2d44122e1fe104c456d1998e3a8272a8ad33329980e9b2113a",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
       "sourceType": "github"
     }
   },
