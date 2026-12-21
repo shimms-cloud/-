@@ -1,5 +1,13 @@
 {
   "skills": {
+    "ait-api-sdk": {
+      "commit": "2db6990aa195ef2f6b2ebe4b83a5067fdeb483d8",
+      "computedHash": "d1f5886a53878cb2c98cb0e396bbd2ed7243557a706c59008b3792a60b475a5e",
+      "installMode": "copy",
+      "skillPath": "ait-api-sdk/SKILL.md",
+      "source": "freckie/skills",
+      "sourceType": "github"
+    },
     "find-skills": {
       "commit": "fbf1a44bbc4ba991ba6efdba08580f82dbbb8c75",
       "computedHash": "086d3f24dca49df6242c5f2d432acebbea2bb20e0a3078df6f03edd02347698d",
