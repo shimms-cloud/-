@@ -28,3 +28,9 @@ export function scene(loss, under) {
   const cheer = comfort === 3 || mag >= 300 ? -1 : comfort === 2 ? Math.min(base, 1) : base;
   return { comfort, cheer };
 }
+
+// 본주가 x(예: 0.1 = +10%)만큼 움직인 뒤 매수가 대비 손익. recovery()와 같은 '꾸준한 경로' 기준이라 x = under면 0이 된다.
+export function lossAfter(buy, cur, L, x) {
+  if (!(buy > 0 && cur > 0) || !L || !(x > -1)) return null;
+  return (cur * (1 + x) ** L) / buy - 1;
+}

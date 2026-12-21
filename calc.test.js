@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { recovery, parseLeverage, scene } from './calc.js';
+import { recovery, parseLeverage, scene, lossAfter } from './calc.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
@@ -31,4 +31,10 @@ assert.deepEqual(scene(0.4, 0.8), { comfort: 1, cheer: 3 });
 assert.deepEqual(scene(0.75, 0.6), { comfort: 2, cheer: 1 }); // -60~-90%: 응원은 작게
 assert.equal(scene(0.95, 0.2).cheer, -1); // 손실 -90% 이상: 위로만
 assert.equal(scene(0.5, 4).cheer, -1); // 필요 변화 300% 이상: 위로만
+// -99.5% 3배: 본주 +10%면 손실은 -99.33%로 0.17%p만 줄어든다
+near(lossAfter(100, 0.5, 3, 0.1), 0.005 * 1.1 ** 3 - 1);
+const deep = recovery(100, 0.5, 3);
+near(lossAfter(100, 0.5, 3, deep.under), 0); // 필요 상승률만큼 오르면 정확히 본전
+near(lossAfter(100, 50, -1, -0.5), 0);
+assert.equal(lossAfter(100, 50, 2, -1), null);
 console.log('ok');

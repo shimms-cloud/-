@@ -1,4 +1,4 @@
-import { recovery, parseLeverage, scene } from './calc.js';
+import { recovery, parseLeverage, scene, lossAfter } from './calc.js';
 
 // shortcut: 대표 종목 몇 개와 '샘플 현재가'(p)만 넣었다. 실제 시세가 아니다. 시세 계약(KRX·미국 업체)이 되면 시세 API로 교체한다.
 const ETFS = [
@@ -143,6 +143,8 @@ $('form').onsubmit = (e) => {
   }
   for (const id of ['big', 'sceneBig']) { $(id).textContent = big; $(id).className = `big ${L > 0 ? 'up' : 'down'}`; }
   $('result').hidden = false;
+  if (!last || Math.sign(last.L) !== Math.sign(L)) $('move').value = L > 0 ? 10 : -10; // 인버스는 본주가 내려야 회복
+  last = { buy, cur, L }; simulate();
   $('sceneSay').replaceChildren(say, Object.assign(document.createElement('span'), { textContent: sub }));
   $('stage').innerHTML = svg;
   $('scene').showModal();
@@ -151,5 +153,20 @@ $('form').onsubmit = (e) => {
   store('recent', [rec, ...(store('recent') || []).filter((p) => p.name !== rec.name || p.buy !== buy || p.cur !== cur)].slice(0, 5));
   renderRecent();
 };
+// ---------- 본주가 X% 움직이면 내 손익은? ----------
+let last = null;
+const signed = (x) => `${x >= 0 ? '+' : '−'}${(Math.abs(x) * 100).toFixed(2)}%`;
+function simulate() {
+  if (!last) return;
+  const x = Number($('move').value) / 100;
+  const after = lossAfter(last.buy, last.cur, last.L, x);
+  const out = $('simOut');
+  if (after === null) { out.textContent = '본주 변화는 −100%보다 커야 해요.'; return; }
+  const now = last.cur / last.buy - 1, gap = (after - now) * 100;
+  out.replaceChildren(`내 손익 ${signed(now)} → ${signed(after)}`,
+    Object.assign(document.createElement('small'), { textContent: `매수가 기준 ${gap >= 0 ? '+' : '−'}${Math.abs(gap).toFixed(2)}%p 변해요. ETF 자체는 ${signed((1 + x) ** last.L - 1)} 움직여요. 꾸준한 경로 기준이에요.` }));
+}
+$('move').oninput = simulate;
+
 $('close').onclick = () => $('scene').close();
 renderRecent();
