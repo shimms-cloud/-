@@ -14,7 +14,7 @@ import {
 } from '@toss/tds-mobile';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Banner } from './Banner';
-import { lossAfter, parseLeverage, recovery, scene } from './calc.js';
+import { lossAfter, parseLeverage, recovery, scene, timesLike } from './calc.js';
 import { searchEtfs } from './etfs.js';
 import { stage } from './scene.js';
 
@@ -36,7 +36,7 @@ const UP = colors.red500; // 국내 증시 관례: 오름은 빨강, 내림은 �
 const DOWN = colors.blue500;
 const NUM = { fontVariantNumeric: 'tabular-nums', textWrap: 'balance' } as const;
 
-type Calc = { name: string; L: number; buy: number; cur: number };
+type Calc = { name: string; L: number; buy: number; cur: number; today?: number };
 // shortcut: 최근 계산은 이 기기 localStorage에만 저장해요. 기기를 바꾸면 사라져요. 로그인을 붙이면 서버 저장으로 바꿔요.
 const loadRecent = (): Calc[] => {
   try {
@@ -56,6 +56,7 @@ export function App() {
   const [L, setL] = useState('');
   const [buy, setBuy] = useState('');
   const [cur, setCur] = useState('');
+  const [today, setToday] = useState('');
   const [recent, setRecent] = useState(loadRecent);
   const [calc, setCalc] = useState<Calc | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -100,7 +101,7 @@ export function App() {
     localStorage.setItem('recent', JSON.stringify(next));
   };
 
-  const form = { name: q.trim() || '직접 입력', L: Number(L), buy: num(buy), cur: num(cur) };
+  const form: Calc = { name: q.trim() || '직접 입력', L: Number(L), buy: num(buy), cur: num(cur), ...(today.trim() && { today: num(today) / 100 }) };
   const valid = !!L && form.buy > 0 && form.cur > 0;
   const hits = showHits ? searchEtfs(q) : [];
 
@@ -128,6 +129,15 @@ export function App() {
       svg = stage(r.loss, cheer, comfort, { need: r.under, up: calc.L > 0, buy: calc.buy, cur: calc.cur, L: calc.L });
     }
   }
+
+  // 오늘 등락률을 넣었으면 '오늘처럼 몇 번 더' 문구를 만들어요
+  const n = calc && r && !('recovered' in r) && calc.today !== undefined ? timesLike(calc.buy, calc.cur, calc.today) : null;
+  const todayLine =
+    calc?.today === undefined || !r || 'recovered' in r
+      ? ''
+      : n
+        ? `오늘 ${pct(calc.today)}% 올랐네요! 오늘처럼 ${n}번만 더 오르면 본전이에요.`
+        : '오늘은 쉬어 가는 날이에요. 내일 다시 영차 해 봐요.';
 
   const x = Number(move) / 100;
   const after = calc ? lossAfter(calc.buy, calc.cur, calc.L, x) : null;
@@ -202,6 +212,18 @@ export function App() {
           value={cur}
           onChange={(e) => setCur(e.target.value)}
         />
+        <TextField
+          variant="box"
+          label="오늘 ETF 등락률 (선택)"
+          labelOption="sustain"
+          placeholder="예: 3.2"
+          inputMode="decimal"
+          suffix="%"
+          autoComplete="off"
+          help="넣으면 오늘처럼 몇 번 더 오르면 본전인지 알려 드려요."
+          value={today}
+          onChange={(e) => setToday(e.target.value)}
+        />
       </div>
 
       {recent.length > 0 && (
@@ -219,6 +241,7 @@ export function App() {
                   setL(String(p.L));
                   setBuy(String(p.buy));
                   setCur(String(p.cur));
+                  setToday(p.today === undefined ? '' : String(+(p.today * 100).toFixed(2)));
                   run(p);
                 }}
               >
@@ -242,6 +265,11 @@ export function App() {
               <Text typography="t6" color={colors.grey700} style={{ marginTop: 8 }}>
                 {`지금 손실은 −${pct(r.loss)}%예요. ETF는 +${pct(r.etf)}% 올라야 해요.`}
               </Text>
+              {todayLine && (
+                <Text typography="t6" fontWeight="bold" color={n ? UP : colors.grey700} style={{ marginTop: 8, ...NUM }}>
+                  {todayLine}
+                </Text>
+              )}
               <Text typography="t7" color={colors.grey600} style={{ marginTop: 8 }}>
                 본주가 매일 고르게 움직일 때의 최소 기준이에요. 오르내림이 크면 이보다 더 움직여야 할 때가 많아요. 예를 들어 2배 ETF가
                 −50%일 때 계산은 +41%지만, 하루 2%씩 흔들리는 장에서는 +51% 넘게 필요할 수 있어요.
@@ -325,9 +353,12 @@ export function App() {
             {sub}
           </Text>
           <div key={runs} ref={sceneRef} style={{ marginTop: 12 }} dangerouslySetInnerHTML={{ __html: svg }} />
-          <Text typography="t4" fontWeight="bold" color={colors.grey900} style={{ marginTop: 8, ...NUM }}>
-            {big}
-          </Text>
+          {/* 본전 문장은 장면 맨 위에 이미 있어서, 아래에는 오늘 등락 문구만 둬요(이미 본전이면 그 문장을 보여 줘요) */}
+          {(todayLine || 'recovered' in (r || {})) && (
+            <Text typography="t5" fontWeight="bold" color={n ? UP : colors.grey800} style={{ marginTop: 8, ...NUM }}>
+              {todayLine || big}
+            </Text>
+          )}
         </div>
       </BottomSheet>
     </div>

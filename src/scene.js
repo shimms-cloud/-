@@ -149,15 +149,15 @@ function rain(cx, top, heavy) {
 
 const fmt = (n) => new Intl.NumberFormat('ko-KR', { maximumFractionDigits: n >= 100 ? 0 : 2 }).format(n);
 
-// opts: need 본전까지 필요한 본주 변화(0~), up 본주가 올라야 하면 true, buy·cur 실제 가격, L 배수
-// 차트는 실제 숫자로 그려요: 세로축은 가격 비율 그대로, 오른쪽 회복선은 ETF = 지금가 × (1 + 본주 변화)^배수 공식이에요.
-// shortcut: 왼쪽 하락 구간의 작은 출렁임만 모양이에요(과거 시세가 없어서). 시세 계약이 되면 실제 가격 기록으로 바꿔요.
+// opts: need 본전까지 필요한 본주 변화(인버스면 음수), up 본주가 올라야 하면 true, buy·cur 실제 가격, L 배수
+// 차트는 실제 숫자로 그려요: 세로축은 0원부터의 가격 비율 그대로, 오른쪽 회복선은 ETF = 지금가 × (1 + 본주 변화)^배수 공식이에요.
+// 개미는 차트 위에 있어요: 기운 나는 장면은 회복선 끝(그리는 펜 끝)을 타고 오르고, 우울한 장면은 바닥(지금 가격)에 머물러요.
+// shortcut: 하락선의 출렁임과 회복선의 굴곡(wave)은 보기 좋게 넣은 모양이에요(과거 시세가 없어서). 시작·끝점과 큰 흐름은 공식 그대로예요.
 export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cur = 100 * (1 - loss), L = up ? 2 : -2 } = {}) {
   const recovered = cur >= buy;
   const m = recovered ? 'happy' : mood(loss);
   const sad = m === 'gloomy' || m === 'down';
-  const g = sad ? 410 : 372;
-  const X0 = 18, XM = 92, X1 = 296, TOP = 48, BOT = 168;
+  const X0 = 16, XM = 78, X1 = 296, TOP = 92, BOT = 236, g = BOT + 66;
   const hi = Math.max(buy, cur) * 1.04;
   const yOf = (pr) => TOP + ((hi - pr) / hi) * (BOT - TOP); // 세로축은 0원부터라 하락 높이가 실제 비율 그대로예요
   const yb = yOf(buy), yc = yOf(cur);
@@ -166,45 +166,59 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     return [X0 + t * (XM - X0), yb + (yc - yb) * t ** 1.5 + wig];
   });
   const dropPts = drop.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-  const sign = up ? 1 : -1;
-  // 회복선: 본주가 0 → need 만큼 움직일 때의 실제 ETF 가격
-  const rec = Array.from({ length: 31 }, (_, i) => {
-    const t = i / 30, pr = cur * (1 + need * t) ** L; // need는 인버스면 음수예요
-    return `${(XM + t * (X1 - XM)).toFixed(1)},${yOf(pr).toFixed(1)}`;
-  }).join(' ');
-  const needColor = up ? RED : BLUE;
-  const recDur = { happy: 1.1, strain: 1.4, gloomy: 2, down: 2.6 }[m];
-  const recOpacity = { happy: 1, strain: 0.9, gloomy: 0.65, down: 0.45 }[m];
+  // 회복선: 공식 곡선에 오르내림 굴곡을 얹어요. 양 끝(t=0, 1)에서는 굴곡이 0이라 지금가·매수가에 정확히 닿아요.
+  const amp = Math.min(14, (yc - yb) * 0.3);
+  const wave = (t) => amp * Math.sin(t * Math.PI * 5) * Math.sin(t * Math.PI) * t; // 처음엔 잔잔하다가 오를수록 출렁여요
+  const at = (t) => [XM + t * (X1 - XM), yOf(cur * (1 + need * t) ** L) + wave(t)];
+  const recXY = Array.from({ length: 61 }, (_, i) => at(i / 60));
+  const rec = recXY.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const recPath = 'M' + recXY.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L');
+  const recDur = { happy: 1.6, strain: 2, gloomy: 2.4, down: 2.8 }[m];
+  const recOpacity = { happy: 1, strain: 0.95, gloomy: 0.6, down: 0.45 }[m];
   const flagAt = recovered ? 0.9 : 1.1 + recDur;
-  const sp = (x) => `${sign > 0 ? '+' : '−'}${pct(x)}%`;
-  // 본주 ±10% 지점 표시(본전까지 15%보다 멀 때만)
-  const tickPr = cur * (1 + sign * 0.1) ** L, tickX = XM + (0.1 / (Math.abs(need) || 1)) * (X1 - XM);
+  // 본주가 오를지 내릴지 말로 적어요(“본주 −25%” 같은 부호만으로는 헷갈려요)
+  const verb = up ? '오르면' : '내리면';
+  const needColor = up ? RED : BLUE; // 본주가 움직일 방향 색. ETF 회복선은 늘 오르니 빨강이에요.
+  // 본주 10% 지점 표시(본전까지 15%보다 멀 때만)
+  const tickT = 0.1 / (Math.abs(need) || 1), tickPr = cur * (1 + (up ? 0.1 : -0.1)) ** L;
+  const [tx, ty] = at(tickT);
   const tickMark = !recovered && Math.abs(need) > 0.15
-    ? `<g opacity="0">${hidden(1.1 + recDur)}
-        <circle cx="${tickX.toFixed(1)}" cy="${yOf(tickPr).toFixed(1)}" r="4" fill="#fff" stroke="${needColor}" stroke-width="2"/>
-        <circle cx="${XM + 4}" cy="${BOT + 55}" r="4" fill="#fff" stroke="${needColor}" stroke-width="2"/>
-        <text x="${XM + 13}" y="${BOT + 59}" font-size="11" fill="#4E5968">본주 ${sp(0.1)}면 내 손익 ${(tickPr / buy - 1 >= 0 ? '+' : '−') + pct(tickPr / buy - 1)}%</text></g>`
+    ? `<g opacity="0">${hidden(1.1 + recDur * 0.4)}
+        <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="4" fill="#fff" stroke="${RED}" stroke-width="2"/>
+        <circle cx="${XM + 4}" cy="${BOT + 55}" r="4" fill="#fff" stroke="${RED}" stroke-width="2"/>
+        <text x="${XM + 13}" y="${BOT + 59}" font-size="11" fill="#4E5968">본주가 10% ${verb} 내 손익 ${(tickPr / buy - 1 >= 0 ? '+' : '−') + pct(tickPr / buy - 1)}%</text></g>`
     : '';
+  // 회복선을 따라 움직이는 무리. from→to는 선 길이 비율, 펜 끝과 같은 박자로 움직여요.
+  const ride = (inner, from, to, dur, begin = 1.1) => {
+    const k = (begin / (begin + dur)).toFixed(3); // 0초부터 시작점에 서 있다가 begin에 출발해요
+    return `<g><animateMotion path="${recPath}" keyPoints="${from};${from};${to}" keyTimes="0;${k};1" dur="${begin + dur}s" fill="freeze" calcMode="spline" keySplines="0 0 1 1;0.23 1 0.32 1"/>${inner}</g>`;
+  };
 
   let fig = '';
-  if (m === 'happy') {
-    fig = cheer <= 0
-      ? ant(160, g, { s: 0.95 }) + word(160, g - 108, recovered ? '짝짝짝!' : '짝짝!', 1.2, { loop: 0.55 })
-      : ant(132, g) + ant(196, g, { delay: 0.27 }) + word(132, g - 110, '영차', 1.2, { loop: 1.1 }) + word(196, g - 110, '영차', 1.75, { loop: 1.1 });
+  const S = 0.56;
+  if (recovered) {
+    fig = ant(XM + 40, yb, { s: S }) + ant(XM + 80, yb, { s: S, delay: 0.27 }) + word(XM + 60, yb - 58, '짝짝짝!', 1.2, { loop: 0.55, size: 15 });
+  } else if (m === 'happy') {
+    // 펜 끝에 올라타 깃발까지 같이 가요. 불꽃 단계면 뒤에 불꽃이 붙어요.
+    const boost = cheer >= 2 ? `<g transform="translate(-22 -6) rotate(-70)">${flame(0, 0, 1.15, 0.6)}</g>` : '';
+    fig = ride(`<g transform="translate(-26 0)">${boost}${ant(0, 0, { s: S * 0.92, delay: 0.27 })}</g>`, 0, 0.62, recDur)
+      + ride(`${boost}${ant(0, 0, { s: S })}${cheer > 0 ? word(0, -68, '영차', 1.3, { loop: 1.1, size: 15 }) : ''}`, 0, 0.74, recDur);
   } else if (m === 'strain') {
-    fig = ant(118, g, { pose: 'push', face: 'fight', speed: 0.7 }) + ant(170, g, { pose: 'push', face: 'worry', speed: 0.7, delay: 0.2 })
-      + boulder(226, g - 24) + word(150, g - 112, '영차…', 1.3, { color: '#4E5968', size: 17, loop: 1.4 }) + tea(276, g - 12);
-  } else if (m === 'gloomy') {
-    fig = rain(164, g - 150, false) + ant(140, g, { pose: 'slump', face: 'worry', s: 0.95 }) + ant(192, g, { pose: 'pat', face: 'worry', s: 0.88, flip: true, delay: 0.3 })
-      + word(166, g - 122, '끙…', 1.5, { color: GREY, size: 16 }) + tea(236, g - 12);
+    // 바위를 밀며 선의 중간까지 힘겹게 올라가요
+    fig = ride(`<g transform="translate(18 -12) scale(.5)">${boulder(0, 0)}</g>${ant(-2, 0, { pose: 'push', face: 'fight', speed: 0.7, s: S })}<g transform="translate(-22 4)">${ant(0, 0, { pose: 'push', face: 'worry', speed: 0.7, delay: 0.2, s: S * 0.92 })}</g>${word(-6, -62, '영차…', 1.3, { color: '#4E5968', size: 14, loop: 1.4 })}`, 0.04, 0.5, recDur * 1.8);
   } else {
-    fig = rain(166, g - 150, true) + ant(142, g, { pose: 'umbrella', face: 'worry', s: 0.9 }) + ant(178, g, { pose: 'sit', face: 'sad', s: 0.9 })
-      + heart(212, g - 96, 3.6);
+    // 바닥(지금 가격)에 머물러요. 비구름이 그 위에 와요.
+    const [ax, ay] = at(0.06), [bx, by] = at(0.13);
+    fig = m === 'gloomy'
+      ? rain(ax + 16, Math.max(ay - 96, 30), false) + ant(ax, ay, { pose: 'slump', face: 'worry', s: S }) + ant(bx, by, { pose: 'pat', face: 'worry', s: S * 0.92, flip: true, delay: 0.3 })
+        + word(bx + 30, Math.max(ay - 30, 58), '끙…', 1.5, { color: GREY, size: 13 })
+      : rain(ax + 16, Math.max(ay - 100, 30), true) + ant(ax, ay, { pose: 'umbrella', face: 'worry', s: S }) + ant(bx - 6, by, { pose: 'sit', face: 'sad', s: S })
+        + heart(bx + 24, Math.max(ay - 52, 50), 3.6);
   }
-  if (m === 'happy' && cheer >= 2) fig = flame(70, g, 1.3) + flame(250, g, 1.45) + fig;
 
-  return `<svg viewBox="0 0 320 ${g + 6}" role="img" aria-label="${recovered ? `매수가 ${fmt(buy)}보다 지금 가격 ${fmt(cur)}이 높아요` : `매수가 ${fmt(buy)}에서 ${fmt(cur)}로 ${pct(loss)}% 떨어졌고, 본주가 ${pct(need)}% ${up ? '오르면' : '내리면'} 본전이에요`}">
-  ${sad ? `<rect x="0" y="240" width="320" height="${g - 240}" fill="${m === 'down' ? '#E5E8EB' : '#F2F4F6'}" opacity="0"><animate attributeName="opacity" values="0;1" dur="1s" begin="1s" fill="freeze"/></rect>` : ''}
+  return `<svg viewBox="0 0 320 ${g}" role="img" aria-label="${recovered ? `매수가 ${fmt(buy)}보다 지금 가격 ${fmt(cur)}이 높아요` : `매수가 ${fmt(buy)}에서 ${fmt(cur)}로 ${pct(loss)}% 떨어졌고, 본주가 ${pct(need)}% ${verb} 본전이에요`}">
+  ${sad ? `<rect width="320" height="${g}" rx="16" fill="${m === 'down' ? '#E5E8EB' : '#F2F4F6'}" opacity="0"><animate attributeName="opacity" values="0;1" dur="1s" begin="1s" fill="freeze"/></rect>` : ''}
+  ${recovered ? '' : `<g opacity="0">${hidden(1.1 + recDur * 0.5)}<text x="${X0}" y="28" font-size="17" font-weight="900" fill="#333D4B">본주가 <tspan fill="${needColor}">${pct(need)}%</tspan> ${verb} 본전</text></g>`}
   <g>
     <animateTransform attributeName="transform" type="translate" values="0 0;-4 2;4 -2;-2 1;0 0" dur=".32s" begin=".7s" fill="freeze"/>
     <path d="M${X0} ${yb.toFixed(1)} H${X1}" stroke="#C9CED6" stroke-width="1.5" stroke-dasharray="4 4"/>
@@ -216,17 +230,17 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     <circle cx="${XM}" cy="${yc.toFixed(1)}" r="5" fill="none" stroke="${BLUE}" stroke-width="2" opacity="0">
       <animate attributeName="r" values="5;20" dur=".6s" begin=".7s" ${EASE_OUT} keyTimes="0;1"/>
       <animate attributeName="opacity" values=".7;0" dur=".6s" begin=".7s"/></circle>
-    ${word(XM, Math.min(yc + 20, BOT + 8), `지금 ${fmt(cur)} · −${pct(loss)}%`, 0.7, { color: BLUE, size: 13 })}
+    ${word(XM - 4, Math.min(yc + 18, BOT + 8), `지금 ${fmt(cur)} · −${pct(loss)}%`, 0.7, { color: BLUE, size: 12 })}
+    <path d="${recPath} L${X1} ${BOT} L${XM} ${BOT}Z" fill="${RED}" opacity="0"><animate attributeName="opacity" values="0;${sad ? 0.04 : 0.07}" dur=".8s" begin="${1.1 + recDur * 0.5}s" fill="freeze"/></path>
     <g opacity="${recOpacity}">
-      <polyline points="${rec}" fill="none" stroke="${needColor}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0"><animate attributeName="opacity" values="0;.12" dur=".6s" begin="${1.1 + recDur / 2}s" fill="freeze"/></polyline>
-      <polyline points="${rec}" fill="none" stroke="${needColor}" stroke-width="${sad ? 2.5 : 3.5}" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1">
+      <polyline points="${rec}" fill="none" stroke="${RED}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0"><animate attributeName="opacity" values="0;.12" dur=".6s" begin="${1.1 + recDur / 2}s" fill="freeze"/></polyline>
+      <polyline points="${rec}" fill="none" stroke="${RED}" stroke-width="${sad ? 2.5 : 3.5}" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1">
         <animate attributeName="stroke-dashoffset" values="1;0" dur="${recDur}s" begin="1.1s" fill="freeze" ${EASE_OUT} keyTimes="0;1"/></polyline>
     </g>
     ${tickMark}
-    ${word(X1 - 46, yb - 16, `본주 ${sp(need)}면 본전`, 1.1 + recDur * 0.6, { color: needColor, size: 16, anchor: 'end' })}
     <g font-size="10" fill="#8B95A1" opacity="0">${hidden(1.1)}
       <path d="M${XM} ${BOT + 24} H${X1}" stroke="#E5E8EB" stroke-width="1.5"/>
-      ${[0, 0.5, 1].map((t) => `<path d="M${(XM + t * (X1 - XM)).toFixed(1)} ${BOT + 21} v6" stroke="#C9CED6" stroke-width="1.5"/><text x="${(XM + t * (X1 - XM)).toFixed(1)}" y="${BOT + 38}" text-anchor="${t === 1 ? 'end' : t ? 'middle' : 'start'}">${t ? sp(need * t) : '본주 0%'}</text>`).join('')}
+      ${[0, 0.5, 1].map((t) => `<path d="M${(XM + t * (X1 - XM)).toFixed(1)} ${BOT + 21} v6" stroke="#C9CED6" stroke-width="1.5"/><text x="${(XM + t * (X1 - XM)).toFixed(1)}" y="${BOT + 38}" text-anchor="${t === 1 ? 'end' : t ? 'middle' : 'start'}">${t ? `${pct(need * t)}% ${up ? '↑' : '↓'}` : '본주 움직임'}</text>`).join('')}
     </g>`}
     <g transform="translate(${X1} ${yb.toFixed(1)})"><g transform="scale(0)">${pop(flagAt)}
       <path d="M0 4 V-36" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/><circle cy="-37" r="2.5" fill="${INK}"/>
@@ -234,7 +248,6 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
         <path d="M-1 -35 H-38 L-33 -26.5 L-38 -18 H-1 Z" fill="${ACC}"/>
         <text x="-18" y="-22.5" font-size="11" font-weight="800" text-anchor="middle" fill="#fff">본전</text></g></g></g>
   </g>
-  <path d="M0 ${g} H320" stroke="#E5E8EB" stroke-width="2"/>
   ${fig}
 </svg>`;
 }

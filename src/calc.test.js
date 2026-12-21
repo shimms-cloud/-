@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { recovery, parseLeverage, scene, lossAfter } from './calc.js';
+import { recovery, parseLeverage, scene, lossAfter, timesLike } from './calc.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
@@ -37,4 +37,10 @@ const deep = recovery(100, 0.5, 3);
 near(lossAfter(100, 0.5, 3, deep.under), 0); // 필요 상승률만큼 오르면 정확히 본전
 near(lossAfter(100, 50, -1, -0.5), 0);
 assert.equal(lossAfter(100, 50, 2, -1), null);
+// 50→100은 +10%씩 8번(1.1^7 = 1.95 < 2), +100% 한 번이면 딱 본전
+assert.equal(timesLike(100, 50, 0.1), 8);
+assert.equal(timesLike(100, 50, 1), 1);
+assert.equal(timesLike(100, 50, -0.02), null);
+assert.equal(timesLike(100, 120, 0.1), null);
+
 console.log('ok');

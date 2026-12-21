@@ -34,3 +34,9 @@ export function lossAfter(buy, cur, L, x) {
   if (!(buy > 0 && cur > 0) || !L || !(x > -1)) return null;
   return (cur * (1 + x) ** L) / buy - 1;
 }
+
+// 오늘 ETF가 d(예: 0.032 = +3.2%)만큼 올랐을 때, 같은 상승이 몇 번 더 있어야 매수가에 닿는지. 오르지 않았거나 이미 본전이면 null.
+export function timesLike(buy, cur, d) {
+  if (!(buy > cur && cur > 0 && d > 0)) return null;
+  return Math.ceil(Math.log(buy / cur) / Math.log(1 + d) - 1e-9);
+}
