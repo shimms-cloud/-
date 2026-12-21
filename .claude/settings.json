@@ -4,7 +4,8 @@
     "marketing-skills@marketingskills": true,
     "humanizer@humanizer": true,
     "humanize-korean@im-not-ai": true,
-    "hyperframes@hyperframes": true
+    "hyperframes@hyperframes": true,
+    "claude-code-setup@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "ponytail": {
