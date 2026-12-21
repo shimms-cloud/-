@@ -38,5 +38,18 @@
         "repo": "heygen-com/hyperframes"
       }
     }
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r \".tool_input.file_path // empty\"); case \"$f\" in */src/calc.js|*/src/calc.test.js) cd \"$CLAUDE_PROJECT_DIR\" && npm test --silent >&2 || exit 2;; esac"
+          }
+        ]
+      }
+    ]
   }
 }
