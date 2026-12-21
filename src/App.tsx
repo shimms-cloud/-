@@ -59,6 +59,8 @@ export function App() {
   const [recent, setRecent] = useState(loadRecent);
   const [calc, setCalc] = useState<Calc | null>(null);
   const [sheet, setSheet] = useState(false);
+  const [runs, setRuns] = useState(0); // 계산할 때마다 장면을 새로 그려 애니메이션을 처음부터 재생해요
+  const sceneRef = useRef<HTMLDivElement>(null);
   const [move, setMove] = useState('10');
   const resultRef = useRef<HTMLDivElement>(null);
 
@@ -72,6 +74,14 @@ export function App() {
     }
   }, [sheet]);
 
+  // 움직임 줄이기를 켠 사용자는 애니메이션을 끝난 장면으로 바로 보여 줘요
+  useEffect(() => {
+    const el = sceneRef.current?.querySelector('svg');
+    if (!sheet || !el || !matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    el.pauseAnimations();
+    el.setCurrentTime(3);
+  }, [sheet, runs]);
+
   const onName = (v: string) => {
     setQ(v);
     setShowHits(true);
@@ -83,6 +93,7 @@ export function App() {
     if (!recovery(c.buy, c.cur, c.L)) return;
     if (!calc || Math.sign(calc.L) !== Math.sign(c.L)) setMove(c.L > 0 ? '10' : '-10'); // 인버스는 본주가 내려야 회복해요
     setCalc(c);
+    setRuns((n) => n + 1);
     setSheet(true);
     const next = [c, ...recent.filter((p) => p.name !== c.name || p.buy !== c.buy || p.cur !== c.cur)].slice(0, 5);
     setRecent(next);
@@ -114,7 +125,7 @@ export function App() {
       );
       say = COMFORT[comfort][0];
       sub = cheer < 0 ? COMFORT[comfort][1] : `${COMFORT[comfort][1]} ${CHEER[cheer]}`;
-      svg = stage(r.loss, cheer, comfort);
+      svg = stage(r.loss, cheer, comfort, { need: r.under, up: calc.L > 0 });
     }
   }
 
@@ -313,7 +324,7 @@ export function App() {
           <Text typography="t6" color={colors.grey700}>
             {sub}
           </Text>
-          <div style={{ marginTop: 12 }} dangerouslySetInnerHTML={{ __html: svg }} />
+          <div key={runs} ref={sceneRef} style={{ marginTop: 12 }} dangerouslySetInnerHTML={{ __html: svg }} />
           <Text typography="t4" fontWeight="bold" color={colors.grey900} style={{ marginTop: 8, ...NUM }}>
             {big}
           </Text>
