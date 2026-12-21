@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>개미와 본전 찾기</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#191f28; --sub:#6b7684; --blue:#3182f6; --line:#e5e8eb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:480px; margin:0 auto; padding:20px 16px 40px; }
+  h1 { font-size:22px; margin:8px 0 16px; }
+  .card { background:var(--card); border-radius:16px; padding:16px; margin-bottom:12px; }
+  label { display:block; font-size:13px; color:var(--sub); margin:12px 0 6px; }
+  label:first-child { margin-top:0; }
+  input, select, button { font:inherit; width:100%; padding:12px; border:1px solid var(--line); border-radius:12px; background:#fff; }
+  button.primary { background:var(--blue); color:#fff; border:0; font-weight:600; margin-top:16px; }
+  .row { display:flex; gap:8px; } .row > * { flex:1; }
+  .hits button { text-align:left; margin-top:6px; } .hits small { color:var(--sub); }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .chips button { width:auto; padding:6px 10px; font-size:13px; border-radius:99px; }
+  #result[hidden] { display:none; }
+  .big { word-break:keep-all; font-size:26px; font-weight:700; line-height:1.3; margin:4px 0 8px; }
+  .sub { color:var(--sub); font-size:14px; line-height:1.6; }
+  .ant { text-align:center; padding:8px 0; min-height:96px; }
+  .ant .who { font-size:56px; display:inline-block; }
+  .ant .fx { font-size:32px; margin-left:4px; display:inline-block; }
+  .say { text-align:center; font-weight:600; margin:0; }
+  .say span { display:block; color:var(--sub); font-weight:400; font-size:14px; margin-top:4px; }
+  /* 응원 세기 0~3: 모션이 빨라지고 커진다. 위로 전용(-1)은 천천히 숨쉬듯. */
+  @keyframes hop { 0%,100% { transform:translateY(0) } 50% { transform:translateY(calc(var(--amp) * -1)) } }
+  @keyframes breathe { 0%,100% { transform:scale(1) } 50% { transform:scale(1.04) } }
+  .ant .who, .ant .fx { animation:hop var(--dur) ease-in-out infinite; }
+  .c0 { --amp:6px; --dur:1.2s } .c1 { --amp:10px; --dur:.9s } .c2 { --amp:14px; --dur:.65s } .c3 { --amp:18px; --dur:.5s }
+  .calm .who { animation:breathe 3s ease-in-out infinite; } .calm .fx { animation:none; }
+  @media (prefers-reduced-motion:reduce) { .ant .who, .ant .fx { animation:none !important; } }
+  .ad { border:1px dashed var(--line); color:var(--sub); text-align:center; padding:18px; border-radius:12px; font-size:13px; }
+  footer { color:var(--sub); font-size:12px; line-height:1.5; margin-top:16px; }
+  dialog { border:0; border-radius:16px; max-width:360px; padding:20px; }
+  dialog::backdrop { background:rgba(0,0,0,.5); }
+</style>
+</head>
+<body>
+<main>
+  <h1>🐜 개미와 본전 찾기</h1>
+
+  <form class="card" id="form">
+    <label for="q">종목 검색 (이름이나 티커)</label>
+    <input id="q" autocomplete="off" placeholder="예: TQQQ, 레버리지, 인버스">
+    <div class="hits" id="hits"></div>
+
+    <label for="L">배수 (이름에서 읽은 값이 맞는지 확인해 주세요)</label>
+    <select id="L" required>
+      <option value="">배수 확인 필요</option>
+      <option value="3">3배 레버리지</option><option value="2">2배 레버리지</option>
+      <option value="-1">-1배 인버스</option><option value="-2">-2배 인버스</option><option value="-3">-3배 인버스</option>
+    </select>
+
+    <div class="row">
+      <div><label for="buy">내 매수가</label><input id="buy" type="number" step="any" min="0" inputmode="decimal" required></div>
+      <div><label for="cur">현재가</label><input id="cur" type="number" step="any" min="0" inputmode="decimal" required></div>
+    </div>
+    <button class="primary">본전까지 얼마나 필요한지 보기</button>
+    <div class="chips" id="recent" aria-label="최근 계산"></div>
+  </form>
+
+  <section id="result" class="card" hidden aria-live="polite">
+    <div class="ant" id="ant"></div>
+    <p class="say" id="say"></p>
+    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+    <div class="big" id="big"></div>
+    <div class="sub" id="detail"></div>
+  </section>
+
+  <div class="ad">광고 영역 (앱인토스 배너 광고 자리)</div>
+
+  <footer>
+    투자 권유가 아니며, 과거 기록과 계산 결과는 미래를 보장하지 않아요.
+    계산은 변동성이 없다고 가정한 <b>최소 기준</b>이라, 실제로는 더 필요할 수 있어요.
+  </footer>
+</main>
+
+<dialog id="intro">
+  <p><b>시작하기 전에</b></p>
+  <p class="sub">이 앱은 투자 권유가 아니에요. 입력한 값으로 본전까지 필요한 변화를 계산해 보여줄 뿐, 앞으로의 가격을 예측하지 않아요. 과거 기록은 미래를 보장하지 않아요.</p>
+  <button class="primary" id="ok">확인했어요</button>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

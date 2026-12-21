@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { recovery, parseLeverage, scene } from './calc.js';
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+
+// 2배 레버리지 -50% → ETF는 +100%, 본주는 +41.4%
+const r = recovery(100, 50, 2);
+near(r.etf, 1); near(r.under, Math.SQRT2 - 1); near(r.loss, 0.5);
+// -1배 인버스 -50% → 본주가 50% 내려야 본전
+near(recovery(100, 50, -1).under, -0.5);
+assert.equal(recovery(100, 120, 2).recovered, true);
+assert.equal(recovery(0, 50, 2), null);
+assert.equal(recovery(100, 50, 0), null);
+
+const names = {
+  'KODEX 레버리지': 2,
+  'KODEX 인버스': -1,
+  'KODEX 200선물인버스2X': -2,
+  'ProShares UltraPro QQQ': 3,
+  'ProShares UltraPro Short QQQ': -3,
+  'ProShares UltraShort QQQ': -2,
+  'Direxion Daily Semiconductor Bull 3X Shares': 3,
+  'Direxion Daily Semiconductor Bear 3X Shares': -3,
+  'KODEX 200': null,
+};
+for (const [n, want] of Object.entries(names)) assert.equal(parseLeverage(n), want, n);
+
+assert.deepEqual(scene(0.2, 0.05), { comfort: 0, cheer: 0 });
+assert.deepEqual(scene(0.5, 0.5), { comfort: 1, cheer: 1 });
+assert.equal(scene(0.95, 0.2).cheer, -1); // 손실 -90% 이상: 위로만
+assert.equal(scene(0.5, 4).cheer, -1); // 필요 변화 300% 이상: 위로만
+console.log('ok');

@@ -1,0 +1,29 @@
+// 매일 리셋되는 레버리지 ETF의 가격 ≈ 본주^배수 (변동성 0인 "꾸준한 경로" 기준).
+// 그래서 본전까지 필요한 본주 변화 = (매수가/현재가)^(1/배수) - 1. 변동성이 있으면 실제로는 더 필요하다.
+export function recovery(buy, cur, L) {
+  if (!(buy > 0 && cur > 0) || !L) return null;
+  if (cur >= buy) return { recovered: true };
+  return { loss: 1 - cur / buy, etf: buy / cur - 1, under: (buy / cur) ** (1 / L) - 1 };
+}
+
+// 종목명에서 배수 추정. 못 읽으면 null (화면에서 사용자가 직접 고른다).
+export function parseLeverage(name) {
+  const m = /(\d(?:\.\d)?)\s*(?:x|배)/i.exec(name);
+  const inv = /인버스|inverse|short|bear/i.test(name);
+  let n = null;
+  if (m) n = Number(m[1]);
+  else if (/ultrapro/i.test(name)) n = 3;
+  else if (/ultra/i.test(name)) n = 2;
+  else if (/레버리지|leverage|bull|long/i.test(name)) n = 2;
+  else if (inv) n = 1;
+  return n === null ? null : inv ? -n : n;
+}
+
+// 위로는 손실률, 응원 모션 세기는 필요한 변화 폭으로 정한다. cheer -1 = 응원 모션 없음(위로만).
+export function scene(loss, under) {
+  const mag = Math.abs(under) * 100;
+  const comfort = loss < 0.3 ? 0 : loss < 0.6 ? 1 : loss < 0.9 ? 2 : 3;
+  const base = mag <= 10 ? 0 : mag <= 30 ? 1 : mag <= 100 ? 2 : 3;
+  const cheer = comfort === 3 || mag >= 300 ? -1 : Math.max(0, base - comfort);
+  return { comfort, cheer };
+}
