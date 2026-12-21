@@ -1,25 +1,38 @@
-# 로고 SVG 생성: python3 logo.py → logo-red.svg, logo-navy.svg
-def logo(bg, flag, flagText, stripe):
-    ANT, ROBE, EDGE = '#3a3d45', '#fbfbf8', '#cfd4dc'
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
+# 영차개미 로고 생성: cd assets && python3 logo.py → logo-a.svg, logo-b.svg (PNG는 render_logo.cjs)
+# 규격(앱인토스): 600×600 정사각, 불투명 배경, 둥근 모서리·투명 금지. 토스 목록에서 원·둥근 사각으로 잘려도 되게 핵심은 가운데 80% 안에 둬요.
+# '영차' 글자는 Pretendard Black(OFL)을 패스로 바꾼 것(yeongcha-glyphs.txt)이라 폰트 없이도 똑같이 보여요.
+w, d = open('yeongcha-glyphs.txt').read().split('\n', 1)
+W = float(w)  # 글자 크기 100 기준 너비
+
+def logo(bg, flag, flag_text, robe_edge, title):
+    ANT, WHITE, ACC = '#2B2F38', '#FFFFFF', '#FF5A3C'
+    s = 0.62  # 글자 크기 62
+    tx, ty = 482 - W * s / 2, 172
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600" role="img" aria-label="{title}">
 <rect width="600" height="600" fill="{bg}"/>
-<g stroke="#fff" stroke-width="10" stroke-linecap="round" opacity=".35"><path d="M120 300 H70"/><path d="M128 250 L86 222"/><path d="M128 352 L86 380"/></g>
-<path d="M435 560 V70" stroke="#8a6a4f" stroke-width="14" stroke-linecap="round"/>
-<path d="M441 78 C490 58 520 108 580 84 V214 C520 238 490 188 441 208 Z" fill="{flag}"/>
-<text x="510" y="166" font-family="Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-size="58" font-weight="900" text-anchor="middle" fill="{flagText}">영차</text>
-<path d="M215 420 H365 L410 600 H170 Z" fill="{ROBE}" stroke="{EDGE}" stroke-width="6" stroke-linejoin="round"/>
-<path d="M250 420 L290 495 L330 420" fill="none" stroke="{EDGE}" stroke-width="7"/>
-<path d="M290 495 l-30 45 M290 495 l26 50" stroke="{stripe}" stroke-width="14" stroke-linecap="round"/>
-<path d="M352 445 L428 300" stroke="{EDGE}" stroke-width="58" stroke-linecap="round"/><path d="M352 445 L428 300" stroke="{ROBE}" stroke-width="48" stroke-linecap="round"/>
-<circle cx="435" cy="282" r="30" fill="{ANT}"/>
-<path d="M250 210 Q222 120 168 118 M330 210 Q360 128 404 112" stroke="{ANT}" stroke-width="13" fill="none" stroke-linecap="round"/>
-<circle cx="166" cy="118" r="14" fill="{ANT}"/><circle cx="406" cy="112" r="14" fill="{ANT}"/>
-<circle cx="290" cy="312" r="112" fill="{ANT}"/>
-<path d="M182 248 q-46 -24 -84 -6 q38 10 84 20 z M182 262 q-40 10 -70 46 q34 -20 72 -30 z" fill="#fff" stroke="{EDGE}" stroke-width="3"/>
-<rect x="178" y="232" width="224" height="42" rx="21" fill="#fff"/><path d="M182 253 H398" stroke="{stripe}" stroke-width="9"/>
-<path d="M226 300 l32 18 l-32 18 M354 300 l-32 18 l32 18" stroke="#fff" stroke-width="11" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="216" cy="360" r="15" fill="#ff9aa5" opacity=".85"/><circle cx="364" cy="360" r="15" fill="#ff9aa5" opacity=".85"/>
-<path d="M254 352 Q290 344 326 352 Q326 410 290 414 Q254 410 254 352 Z" fill="#7a1f2b"/><path d="M268 398 Q290 384 312 398 Q300 412 290 412 Q280 412 268 398Z" fill="#ff8a9a"/>
-</svg>'''
-open('logo-red.svg','w').write(logo('#f04452', '#fff', '#f04452', '#3182f6'))
-open('logo-navy.svg','w').write(logo('#1e2a44', '#f2b33d', '#1e2a44', '#f04452'))
+<g transform="translate(48 40) scale(0.86)">
+<!-- 깃대와 깃발 -->
+<path d="M410 92 V470" stroke="{ANT}" stroke-width="16" stroke-linecap="round"/>
+<path d="M418 96 C462 82 500 112 548 96 V206 C500 222 462 192 418 206 Z" fill="{flag}"/>
+<path transform="translate({tx:.1f} {ty}) scale({s})" d="{d}" fill="{flag_text}"/>
+<!-- 몸(흰 한복)과 깃대를 쥔 팔 -->
+<path d="M160 430 H320 L356 560 H124 Z" fill="{WHITE}" stroke="{robe_edge}" stroke-width="8" stroke-linejoin="round"/>
+<path d="M240 430 V470" stroke="{robe_edge}" stroke-width="8" stroke-linecap="round"/>
+<path d="M304 440 L398 300" stroke="{robe_edge}" stroke-width="62" stroke-linecap="round"/>
+<path d="M304 440 L398 300" stroke="{WHITE}" stroke-width="46" stroke-linecap="round"/>
+<circle cx="410" cy="292" r="34" fill="{ANT}"/>
+<!-- 더듬이 -->
+<path d="M200 214 Q176 136 128 126 M282 214 Q306 136 354 126" stroke="{ANT}" stroke-width="16" fill="none" stroke-linecap="round"/>
+<circle cx="126" cy="126" r="18" fill="{ANT}"/><circle cx="356" cy="126" r="18" fill="{ANT}"/>
+<!-- 머리, 머리띠, 얼굴 -->
+<circle cx="241" cy="320" r="124" fill="{ANT}"/>
+<rect x="117" y="236" width="248" height="46" rx="23" fill="{WHITE}"/>
+<path d="M125 259 H357" stroke="{ACC}" stroke-width="10"/>
+<path d="M180 314 l34 20 l-34 20 M302 314 l-34 20 l34 20" stroke="{WHITE}" stroke-width="13" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M206 378 Q241 370 276 378 Q274 426 241 428 Q208 426 206 378 Z" fill="{WHITE}"/>
+</g>
+</svg>
+'''
+
+open('logo-a.svg', 'w').write(logo('#FFC531', '#FF5A3C', '#FFFFFF', '#D9DDE3', '영차개미 로고: 노란 바탕에 머리띠를 두른 개미가 영차 깃발을 들고 있어요'))
+open('logo-b.svg', 'w').write(logo('#3DD6B0', '#FF5A3C', '#FFFFFF', '#B9E9DC', '영차개미 로고: 민트 바탕에 머리띠를 두른 개미가 영차 깃발을 들고 있어요'))

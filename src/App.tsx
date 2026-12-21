@@ -12,7 +12,7 @@ import {
   TextField,
   Top,
 } from '@toss/tds-mobile';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Banner } from './Banner';
 import { lossAfter, parseLeverage, recovery, scene } from './calc.js';
 import { searchEtfs } from './etfs.js';
@@ -34,6 +34,7 @@ const COMFORT = [
 const CHEER = ['짝짝짝!', '영차영차!', '불꽃 영차영차!', '다 같이 영차영차!'];
 const UP = colors.red500; // 국내 증시 관례: 오름은 빨강, 내림은 파랑
 const DOWN = colors.blue500;
+const NUM = { fontVariantNumeric: 'tabular-nums', textWrap: 'balance' } as const;
 
 type Calc = { name: string; L: number; buy: number; cur: number };
 // shortcut: 최근 계산은 이 기기 localStorage에만 저장해요. 기기를 바꾸면 사라져요. 로그인을 붙이면 서버 저장으로 바꿔요.
@@ -93,7 +94,7 @@ export function App() {
   const hits = showHits ? searchEtfs(q) : [];
 
   const r = calc && recovery(calc.buy, calc.cur, calc.L);
-  let big = '';
+  let big: ReactNode = '';
   let say = '';
   let sub = '';
   let svg = '';
@@ -105,13 +106,17 @@ export function App() {
       svg = stage(0, 0, 0);
     } else {
       const { comfort, cheer } = scene(r.loss, r.under);
-      big = calc.L > 0 ? `본주가 +${pct(r.under)}% 오르면 본전이에요` : `본주가 −${pct(r.under)}% 내리면 본전이에요`;
+      const up = calc.L > 0;
+      big = (
+        <>
+          본주가 <span style={{ color: up ? UP : DOWN }}>{`${up ? '+' : '−'}${pct(r.under)}%`}</span> {up ? '오르면' : '내리면'} 본전이에요
+        </>
+      );
       say = COMFORT[comfort][0];
       sub = cheer < 0 ? COMFORT[comfort][1] : `${COMFORT[comfort][1]} ${CHEER[cheer]}`;
       svg = stage(r.loss, cheer, comfort);
     }
   }
-  const bigColor = calc && calc.L < 0 ? DOWN : UP;
 
   const x = Number(move) / 100;
   const after = calc ? lossAfter(calc.buy, calc.cur, calc.L, x) : null;
@@ -129,6 +134,7 @@ export function App() {
           label="종목 이름 (선택)"
           labelOption="sustain"
           placeholder="TQQQ, KODEX 레버리지"
+          autoComplete="off"
           value={q}
           onChange={(e) => onName(e.target.value)}
           onBlur={() => setTimeout(() => setShowHits(false), 150)}
@@ -170,6 +176,7 @@ export function App() {
           labelOption="sustain"
           placeholder="예: 50"
           inputMode="decimal"
+          autoComplete="off"
           value={buy}
           onChange={(e) => setBuy(e.target.value)}
         />
@@ -179,6 +186,7 @@ export function App() {
           labelOption="sustain"
           placeholder="예: 25"
           inputMode="decimal"
+          autoComplete="off"
           help="증권 앱에서 지금 가격을 확인해 넣어 주세요."
           value={cur}
           onChange={(e) => setCur(e.target.value)}
@@ -215,7 +223,7 @@ export function App() {
           <Text typography="t7" color={colors.grey600}>
             {calc.name}
           </Text>
-          <Text typography="t3" fontWeight="bold" color={'recovered' in r ? colors.grey900 : bigColor} style={{ marginTop: 4 }}>
+          <Text typography="t3" fontWeight="bold" color={colors.grey900} style={{ marginTop: 4, ...NUM }}>
             {big}
           </Text>
           {!('recovered' in r) && (
@@ -241,9 +249,18 @@ export function App() {
               labelOption="sustain"
               inputMode="decimal"
               suffix="%"
+              autoComplete="off"
               value={move}
               onChange={(e) => setMove(e.target.value)}
             />
+            </div>
+            {/* 아이폰 숫자 키패드엔 '−'가 없어서, 인버스용 음수는 버튼으로도 넣을 수 있게 해요 */}
+            <div style={{ display: 'flex', gap: 8, margin: '4px 0 12px' }}>
+              {['-10', '-5', '5', '10'].map((v) => (
+                <Button key={v} size="small" variant="weak" color={v === move ? 'primary' : 'dark'} onClick={() => setMove(v)}>
+                  {`${Number(v) > 0 ? '+' : '−'}${Math.abs(Number(v))}%`}
+                </Button>
+              ))}
             </div>
             {after === null ? (
               <Text typography="t6" color={colors.grey700}>
@@ -251,7 +268,7 @@ export function App() {
               </Text>
             ) : (
               <>
-                <Text typography="t5" fontWeight="bold" color={after >= now ? UP : DOWN}>
+                <Text typography="t5" fontWeight="bold" color={after >= now ? UP : DOWN} style={NUM}>
                   {`내 손익 ${signed(now)} → ${signed(after)}`}
                 </Text>
                 <Text typography="t7" color={colors.grey600} style={{ marginTop: 4 }}>
@@ -267,7 +284,7 @@ export function App() {
 
       <div style={{ padding: '0 24px' }}>
         <Banner />
-        <Text typography="t7" color={colors.grey500} style={{ marginTop: 16 }}>
+        <Text typography="t7" color={colors.grey600} style={{ marginTop: 16 }}>
           영차개미는 수학 계산만 보여 줘요. 투자 조언이나 매매 추천이 아니에요. 실제 ETF는 수수료, 환율, 괴리율, 매일 바뀌는 배수 때문에 계산과
           다를 수 있어요. 투자 판단과 책임은 본인에게 있어요.
         </Text>
@@ -285,7 +302,7 @@ export function App() {
           <BottomSheet.CTA
             onClick={() => {
               setSheet(false);
-              setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth' }), 200);
+              setTimeout(() => resultRef.current?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 200);
             }}
           >
             자세히 볼게요
@@ -297,7 +314,7 @@ export function App() {
             {sub}
           </Text>
           <div style={{ marginTop: 12 }} dangerouslySetInnerHTML={{ __html: svg }} />
-          <Text typography="t4" fontWeight="bold" color={r && 'recovered' in r ? colors.grey900 : bigColor} style={{ marginTop: 8 }}>
+          <Text typography="t4" fontWeight="bold" color={colors.grey900} style={{ marginTop: 8, ...NUM }}>
             {big}
           </Text>
         </div>

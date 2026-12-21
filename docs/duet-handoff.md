@@ -154,7 +154,7 @@ CLAUDE.md §0-3은 **WebView SDK 3.x + React + Vite + TDS Mobile**을 기본으�
 | 한국어 / 영어 앱 이름 | 영차개미 / Yeongchagaemi |
 | appName | `yeongcha-gaemi` ⚠️ 수정 불가. 입력 전에 사용자 확인 |
 | 앱 유형 | 비게임 |
-| 로고 | `assets/logo-yellow.png`(추천), `logo-sunrise.png`, `logo-mint.png` 중 사용자가 선택. 모두 600×600 PNG, 불투명 배경, 직각 모서리, 사람 얼굴 없음. 2-2 결과에 따라 다시 만들 수 있음 |
+| 로고 | `assets/logo-a.png`(노랑, 추천)와 `logo-b.png`(민트) 중 사용자가 선택. 600×600 PNG, 불투명 배경, 직각 모서리, 사람 얼굴 없음. 원·둥근 사각으로 잘려도 되게 가운데 80% 안에 그림. 다시 만들려면 `cd assets && python3 logo.py && node render_logo.cjs` |
 | 스크린샷 | 미제작. 최종 화면이 나오면 세로 636×1048 PNG 3장을 `store-assets/`에 만듭니다 |
 | 미정 [사람] | 제작자 이름, 고객문의 이메일, 카테고리 (금융·투자 계열은 2-1 때문에 피하는 걸 검토) |
 
