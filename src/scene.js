@@ -2,7 +2,7 @@
 // 차트 순서: 0~0.9초 폭락선 → 0.9초 충격(흔들림·파동·손실 숫자) → 1.1초부터 회복선 → 본전 깃발.
 // 분위기는 손실 크기를 따라가요: 30% 미만 신남 → 60% 미만 버팀 → 85% 미만 우울 → 그 이상 주저앉음.
 // 값은 모두 숫자로 계산해서 넣어요. 사용자 입력 문자열은 들어가지 않아요(innerHTML 안전).
-const ANT = '#2B2F38', ROBE = '#FFFFFF', EDGE = '#D1D6DD', RED = '#F04452', BLUE = '#3182F6', ACC = '#FF5A3C', GREY = '#8B95A1', TEAR = '#7CC4FF';
+const ANT = '#3A302C', INK = '#2B2F38', SHINE = '#5E4F48', EDGE = '#D1D6DD', RED = '#F04452', BLUE = '#3182F6', ACC = '#FF5A3C', GREY = '#8B95A1', TEAR = '#7CC4FF';
 const pct = (x) => (Math.abs(x) * 100).toFixed(1);
 const EASE_OUT = 'calcMode="spline" keySplines="0.23 1 0.32 1"';
 const pop = (begin) =>
@@ -13,51 +13,62 @@ export function mood(loss) {
   return loss < 0.3 ? 'happy' : loss < 0.6 ? 'strain' : loss < 0.85 ? 'gloomy' : 'down';
 }
 
-// 얼굴: happy 웃는 눈, fight 결연한 눈썹, worry 처진 눈썹·땀, sad 처진 눈썹·눈물
+// 얼굴: 흰 눈 위에 눈꺼풀(몸 색) 각도로 표정을 만들어요. happy 웃는 눈 · fight 결연 · worry 걱정·땀 · sad 처진 눈·눈물
 function face(f, b) {
-  const pupils = (dy) => `<ellipse cx="-6" cy="-60" rx="3" ry="3.4" fill="#fff"/><ellipse cx="6" cy="-60" rx="3" ry="3.4" fill="#fff"/><circle cx="-6" cy="${-60 + dy}" r="1.7" fill="${ANT}"/><circle cx="6" cy="${-60 + dy}" r="1.7" fill="${ANT}"/>`;
+  const eye = (x, lid, dy = 0) => `<ellipse cx="${x}" cy="-61" rx="5" ry="6" fill="#fff"/>
+    <circle cx="${x + (x < 0 ? 0.8 : -0.8)}" cy="${-60 + dy}" r="3" fill="${INK}"/><circle cx="${x + (x < 0 ? 1.8 : 0.2)}" cy="${-61.5 + dy}" r="1.1" fill="#fff"/>
+    ${lid ? `<path d="${lid}" fill="${ANT}"/>` : ''}`;
+  // 눈꺼풀: 안쪽(in)이나 바깥쪽(out)이 내려와 눈을 덮어요
+  const lid = (x, side) => {
+    const o = x < 0 ? -1 : 1, yIn = side === 'in' ? -62 : -67, yOut = side === 'in' ? -67 : -62.5;
+    return `M${x - 7 * o} ${yIn} L${x + 7 * o} ${yOut} V-70 H${x - 7 * o}Z`;
+  };
+  const cheek = `<ellipse cx="-11" cy="-52" rx="3.2" ry="2" fill="#FF8C98" opacity=".75"/><ellipse cx="11" cy="-52" rx="3.2" ry="2" fill="#FF8C98" opacity=".75"/>`;
   if (f === 'happy')
-    return `<path d="M-10 -59 q4 -5 8 0 M2 -59 q4 -5 8 0" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>
-      <path d="M-5 -53 Q0 -52 5 -53 Q5 -46 0 -45.5 Q-5 -46 -5 -53Z" fill="#fff"/>`;
+    return `<path d="M-11 -60 q4 -6 8 0 M3 -60 q4 -6 8 0" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+      <path d="M-5.5 -52 Q0 -51 5.5 -52 Q5 -44.5 0 -44 Q-5 -44.5 -5.5 -52Z" fill="#FF7A8A" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>${cheek}`;
   if (f === 'fight')
-    return `${pupils(0)}<path d="M-11 -68 L-3 -65 M11 -68 L3 -65" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
-      <path d="M-4 -50 H4" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`;
-  const sweat = `<path d="M18 -72 q3 5 0 7 q-3 -2 0 -7z" fill="${TEAR}" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.2;.7;1" dur="1.6s" begin="${b}s" repeatCount="indefinite"/>
+    return `${eye(-7, lid(-7, 'in'))}${eye(7, lid(7, 'in'))}<path d="M-4 -49.5 H4" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>${cheek}`;
+  const sweat = `<path d="M17 -74 q3.5 5.5 0 8 q-3.5 -2.5 0 -8z" fill="${TEAR}" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.2;.7;1" dur="1.6s" begin="${b}s" repeatCount="indefinite"/>
       <animateTransform attributeName="transform" type="translate" values="0 0;1 8" dur="1.6s" begin="${b}s" repeatCount="indefinite"/></path>`;
-  const brows = `<path d="M-11 -65 L-3 -68 M11 -65 L3 -68" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`;
   if (f === 'worry')
-    return `${pupils(1.2)}${brows}<path d="M-5 -50 q2.5 -2 5 0 q2.5 2 5 0" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/>${sweat}`;
+    return `${eye(-7, lid(-7, 'out'), 1)}${eye(7, lid(7, 'out'), 1)}<path d="M-5 -49.5 q2.5 -2 5 0 q2.5 2 5 0" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/>${sweat}`;
   // sad: 눈물 두 줄기가 번갈아 흘러요
-  const tear = (x, d) => `<path d="M${x} -56 q2.4 4 0 6 q-2.4 -2 0 -6z" fill="${TEAR}" opacity="0">
+  const tear = (x, d) => `<path d="M${x} -55 q2.6 4.2 0 6.4 q-2.6 -2.2 0 -6.4z" fill="${TEAR}" opacity="0">
       <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.15;.75;1" dur="1.4s" begin="${b + d}s" repeatCount="indefinite"/>
-      <animateTransform attributeName="transform" type="translate" values="0 0;0 14" dur="1.4s" begin="${b + d}s" repeatCount="indefinite"/></path>`;
-  return `${pupils(1.6)}<path d="M-12 -64 L-3 -68.5 M12 -64 L3 -68.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
-    <path d="M-5 -48 q5 -5 10 0" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>${tear(-7, 0)}${tear(7, 0.7)}`;
+      <animateTransform attributeName="transform" type="translate" values="0 0;0 16" dur="1.4s" begin="${b + d}s" repeatCount="indefinite"/></path>`;
+  return `${eye(-7, lid(-7, 'out'), 1.6)}${eye(7, lid(7, 'out'), 1.6)}
+    <path d="M-4.5 -47.5 q4.5 -4.5 9 0" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>${tear(-8, 0)}${tear(8, 0.7)}`;
 }
 
-// 개미 한 마리. 발 가운데가 (0,0), 키는 약 92.
+// 개미 한 마리. 발 가운데가 (0,0), 키는 약 96. 머리·가슴·배 세 마디와 꺾인 더듬이, 여섯 다리(팔 둘·작은 가운뎃다리 둘·다리 둘)예요.
 // pose: cheer 만세 점프 · push 바위 밀기 · slump 어깨 처짐 · pat 토닥이기 · sit 무릎 안고 앉기 · umbrella 우산 씌워 주기
 function ant(x, y, { pose = 'cheer', face: f = 'happy', delay = 0, s = 1, flip = false, speed = 0.55 } = {}) {
   const t0 = 1.1 + delay, b = t0.toFixed(2);
+  const limb = (d, w = 3.6) => `<path d="${d}" stroke="${ANT}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+  // 팔: 어깨에서 팔꿈치가 살짝 굽은 선 + 둥근 손
   const arm = (sx, rest, swing, phase, dur = speed) =>
     `<g transform="translate(${sx} -42)"><g transform="rotate(${rest})">
       ${swing ? `<animateTransform attributeName="transform" type="rotate" values="${rest - swing};${rest + swing};${rest - swing}" dur="${dur}s" begin="${(t0 + phase).toFixed(2)}s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"/>` : ''}
-      <path d="M0 0 V-20" stroke="${EDGE}" stroke-width="9" stroke-linecap="round"/><path d="M0 0 V-20" stroke="${ROBE}" stroke-width="6" stroke-linecap="round"/>
-      <circle cx="0" cy="-22" r="5" fill="${ANT}"/></g></g>`;
+      ${limb(`M0 0 L${sx < 0 ? -3 : 3} -10 L0 -19`)}<circle cx="0" cy="-21" r="4" fill="${ANT}"/><circle cx="${sx < 0 ? -1 : 1}" cy="-22.2" r="1.3" fill="${SHINE}"/></g></g>`;
   const arms = {
-    cheer: arm(-12, -18, 20, 0) + arm(12, 18, 20, speed / 2),
-    push: arm(-8, 75, 8, 0) + arm(8, 85, 8, speed / 2),
-    slump: arm(-12, 192, 0, 0) + arm(12, 168, 0, 0),
-    pat: arm(-12, 192, 0, 0) + arm(12, 100, 14, 0, 0.9),
-    sit: arm(-11, 128, 0, 0) + arm(11, 118, 0, 0),
-    umbrella: arm(-12, 192, 0, 0) + arm(12, 12, 0, 0),
+    cheer: arm(-8, -28, 18, 0) + arm(8, 28, 18, speed / 2),
+    push: arm(-6, 78, 8, 0) + arm(6, 88, 8, speed / 2),
+    slump: arm(-8, 196, 0, 0) + arm(8, 164, 0, 0),
+    pat: arm(-8, 196, 0, 0) + arm(8, 98, 14, 0, 0.9),
+    sit: arm(-8, 132, 0, 0) + arm(8, 120, 0, 0),
+    umbrella: arm(-8, 196, 0, 0) + arm(8, 14, 0, 0),
   }[pose];
+  const foot = (fx) => `<ellipse cx="${fx}" cy="-1.5" rx="4.5" ry="2.6" fill="${ANT}"/>`;
+  const leg = (o) => `${limb(`M${4 * o} -30 L${13 * o} -15 L${9 * o} -2`)}${foot(10 * o)}`;
   const legs = pose === 'sit'
-    ? `<ellipse cx="17" cy="-15" rx="7" ry="4" fill="${ANT}"/><ellipse cx="-12" cy="-15" rx="6" ry="4" fill="${ANT}"/>`
+    ? `${limb('M-4 -30 L-14 -20 L-20 -14')}${limb('M4 -30 L16 -22 L24 -15')}<ellipse cx="-21" cy="-13" rx="4" ry="4.5" fill="${ANT}"/><ellipse cx="25" cy="-14" rx="4" ry="4.5" fill="${ANT}"/>`
     : pose === 'push'
-      ? `<g><animateTransform attributeName="transform" type="translate" values="0 0;2 -2;0 0" dur="${speed}s" begin="${b}s" repeatCount="indefinite"/><rect x="-9" y="-16" width="6" height="16" rx="3" fill="${ANT}"/></g>
-         <g><animateTransform attributeName="transform" type="translate" values="2 -2;0 0;2 -2" dur="${speed}s" begin="${b}s" repeatCount="indefinite"/><rect x="3" y="-16" width="6" height="16" rx="3" fill="${ANT}"/></g>`
-      : `<rect x="-9" y="-16" width="6" height="16" rx="3" fill="${ANT}"/><rect x="3" y="-16" width="6" height="16" rx="3" fill="${ANT}"/>`;
+      ? `<g><animateTransform attributeName="transform" type="translate" values="0 0;2 -2;0 0" dur="${speed}s" begin="${b}s" repeatCount="indefinite"/>${leg(-1)}</g>
+         <g><animateTransform attributeName="transform" type="translate" values="2 -2;0 0;2 -2" dur="${speed}s" begin="${b}s" repeatCount="indefinite"/>${leg(1)}</g>`
+      : leg(-1) + leg(1);
+  // 작은 가운뎃다리: 개미다운 실루엣을 만들어요
+  const mid = `${limb('M-6 -37 L-15 -33 L-18 -27', 2.6)}${limb('M6 -37 L15 -33 L18 -27', 2.6)}`;
   // 몸 전체 움직임: 응원은 찌그러졌다 튀어 오르고, 밀기는 들썩이고, 우울은 느리게 숨만 쉬어요
   const sway = (amp, dur) =>
     `<animateTransform attributeName="transform" type="translate" values="0 0;0 ${amp};0 0" dur="${dur}s" begin="${b}s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"/>`;
@@ -68,31 +79,32 @@ function ant(x, y, { pose = 'cheer', face: f = 'happy', delay = 0, s = 1, flip =
         ? `<animateTransform attributeName="transform" type="translate" values="0 0;3 -1;0 0" dur="${speed}s" begin="${b}s" repeatCount="indefinite"/>`
         : sway(pose === 'sit' ? 1.5 : 2, pose === 'sit' ? 3.2 : 2.6);
   const squash = pose === 'cheer'
-    ? `<animateTransform attributeName="transform" type="scale" values="1.1 .88;.94 1.08;1 1;1.1 .88" keyTimes="0;.3;.8;1" dur="${speed}s" begin="${b}s" repeatCount="indefinite"/>`
+    ? `<animateTransform attributeName="transform" type="scale" values="1.08 .9;.95 1.07;1 1;1.08 .9" keyTimes="0;.3;.8;1" dur="${speed}s" begin="${b}s" repeatCount="indefinite"/>`
     : '';
   const lean = pose === 'push' ? 16 : 0;
-  const sitDrop = pose === 'sit' ? 'translate(0 14)' : '';
+  const sitDrop = pose === 'sit' ? 'translate(0 12)' : '';
   // 우울한 자세는 고개를 숙여요
   const headTilt = pose === 'slump' || pose === 'sit' ? 'translate(0 5) rotate(-6 0 -60)' : pose === 'pat' || pose === 'umbrella' ? 'rotate(8 0 -60)' : '';
   const flutter = f === 'happy' || f === 'fight';
   const umbrella = pose === 'umbrella'
-    ? `<g transform="translate(16 -62)"><path d="M0 2 V-46" stroke="${ANT}" stroke-width="2.5" stroke-linecap="round"/>
+    ? `<g transform="translate(16 -62)"><path d="M0 2 V-46" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/>
        <path d="M-30 -44 Q8 -84 46 -44 Q37 -49 27 -44 Q17 -49 8 -44 Q-1 -49 -11 -44 Q-21 -49 -30 -44Z" fill="${BLUE}" opacity=".9"/></g>`
     : '';
+  // 꺾인(ㄱ자) 더듬이, 끝은 동그랗게
+  const antenna = (o) => `${limb(`M${5 * o} -77 L${8 * o} -90 L${17 * o} -95`, 2.6)}<circle cx="${17 * o}" cy="-95" r="3" fill="${ANT}"/>`;
   return `<g transform="translate(${x} ${y}) scale(${flip ? -s : s} ${s})"><g transform="rotate(${lean}) ${sitDrop}"><g>${motion}<g>${squash}
-    ${legs}
-    <path d="M-13 -44 H13 L18 -14 H-18 Z" fill="${ROBE}" stroke="${EDGE}" stroke-width="1.5" stroke-linejoin="round"/>
-    <path d="M0 -36 l-4 6 M0 -36 l4 7" stroke="${RED}" stroke-width="2.2" stroke-linecap="round"/>
-    ${pose === 'sit' ? `<path d="M-4 -34 Q22 -38 24 -20 L22 -14 H-16 Z" fill="${ROBE}" stroke="${EDGE}" stroke-width="1.5" stroke-linejoin="round"/>` : ''}
+    ${legs}${mid}
+    <ellipse cx="0" cy="-22" rx="13" ry="12" fill="${ANT}"/>
+    <path d="M-10 -25 Q0 -21 10 -25 M-11 -18 Q0 -14 11 -18" stroke="${SHINE}" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <ellipse cx="0" cy="-39" rx="8" ry="7" fill="${ANT}"/>
     ${umbrella}${arms}
     <g transform="${headTilt}">
-      <path d="M-6 -76 Q-10 -88 -17 -90 M6 -76 Q10 -88 17 -90" stroke="${ANT}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-      <circle cx="-17" cy="-90" r="2.6" fill="${ANT}"/><circle cx="17" cy="-90" r="2.6" fill="${ANT}"/>
-      <circle cx="0" cy="-60" r="17" fill="${ANT}"/>
-      <g transform="translate(-16 -69)"><path d="M0 0 q-9 ${flutter ? -3 : 4} -13 ${flutter ? 1 : 9} q6 0 13 2z M0 2 q-8 3 -11 ${flutter ? 8 : 12} q6 -4 11 -6z" fill="#fff" stroke="${EDGE}" stroke-width=".8">
+      ${antenna(-1)}${antenna(1)}
+      <ellipse cx="0" cy="-61" rx="19" ry="17.5" fill="${ANT}"/>
+      <ellipse cx="-8" cy="-71" rx="5" ry="2.6" fill="${SHINE}" transform="rotate(-20 -8 -71)"/>
+      <g transform="translate(-17 -70)"><path d="M0 0 q-9 ${flutter ? -3 : 4} -13 ${flutter ? 1 : 9} q6 0 13 2z M0 2 q-8 3 -11 ${flutter ? 8 : 12} q6 -4 11 -6z" fill="${ACC}">
         ${flutter ? `<animateTransform attributeName="transform" type="rotate" values="-8;10;-8" dur=".4s" begin="${b}s" repeatCount="indefinite"/>` : ''}</path></g>
-      <rect x="-17" y="-72" width="34" height="6" rx="3" fill="#fff"/><path d="M-16 -69 H16" stroke="${ACC}" stroke-width="1.6"/>
-      ${f === 'happy' || f === 'fight' ? `<circle cx="-11" cy="-53" r="2.4" fill="#FF9AA5" opacity=".85"/><circle cx="11" cy="-53" r="2.4" fill="#FF9AA5" opacity=".85"/>` : ''}
+      <path d="M-18 -70 Q0 -76 18 -70 L18 -65 Q0 -71 -18 -65Z" fill="${ACC}"/>
       ${face(f, t0)}
     </g>
   </g></g></g></g>`;
@@ -211,16 +223,16 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
         <animate attributeName="stroke-dashoffset" values="1;0" dur="${recDur}s" begin="1.1s" fill="freeze" ${EASE_OUT} keyTimes="0;1"/></polyline>
     </g>
     ${tickMark}
-    ${word(X1 - 32, yb - 16, `본주 ${sp(need)}면 본전`, 1.1 + recDur * 0.6, { color: needColor, size: 16, anchor: 'end' })}
+    ${word(X1 - 46, yb - 16, `본주 ${sp(need)}면 본전`, 1.1 + recDur * 0.6, { color: needColor, size: 16, anchor: 'end' })}
     <g font-size="10" fill="#8B95A1" opacity="0">${hidden(1.1)}
       <path d="M${XM} ${BOT + 24} H${X1}" stroke="#E5E8EB" stroke-width="1.5"/>
       ${[0, 0.5, 1].map((t) => `<path d="M${(XM + t * (X1 - XM)).toFixed(1)} ${BOT + 21} v6" stroke="#C9CED6" stroke-width="1.5"/><text x="${(XM + t * (X1 - XM)).toFixed(1)}" y="${BOT + 38}" text-anchor="${t === 1 ? 'end' : t ? 'middle' : 'start'}">${t ? sp(need * t) : '본주 0%'}</text>`).join('')}
     </g>`}
     <g transform="translate(${X1} ${yb.toFixed(1)})"><g transform="scale(0)">${pop(flagAt)}
-      <path d="M0 4 V-30" stroke="${ANT}" stroke-width="2.5" stroke-linecap="round"/>
-      <path d="M1 -30 C-8 -33 -14 -26 -26 -29 V-13 C-14 -10 -8 -17 1 -14 Z" fill="#F2B33D">
-        ${sad ? '' : `<animate attributeName="d" values="M1 -30 C-8 -33 -14 -26 -26 -29 V-13 C-14 -10 -8 -17 1 -14 Z;M1 -30 C-8 -26 -14 -33 -26 -28 V-12 C-14 -17 -8 -10 1 -14 Z;M1 -30 C-8 -33 -14 -26 -26 -29 V-13 C-14 -10 -8 -17 1 -14 Z" dur=".9s" begin="${flagAt + 0.3}s" repeatCount="indefinite"/>`}</path>
-      <text x="-12.5" y="-18" font-size="9" font-weight="800" text-anchor="middle" fill="${ANT}">본전</text></g></g>
+      <path d="M0 4 V-36" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/><circle cy="-37" r="2.5" fill="${INK}"/>
+      <g>${sad ? '' : `<animateTransform attributeName="transform" type="skewY" values="0;-5;0;4;0" dur="1.2s" begin="${flagAt + 0.3}s" repeatCount="indefinite"/>`}
+        <path d="M-1 -35 H-38 L-33 -26.5 L-38 -18 H-1 Z" fill="${ACC}"/>
+        <text x="-18" y="-22.5" font-size="11" font-weight="800" text-anchor="middle" fill="#fff">본전</text></g></g></g>
   </g>
   <path d="M0 ${g} H320" stroke="#E5E8EB" stroke-width="2"/>
   ${fig}
