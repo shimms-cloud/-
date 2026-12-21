@@ -23,7 +23,8 @@ export function parseLeverage(name) {
 export function scene(loss, under) {
   const mag = Math.abs(under) * 100;
   const comfort = loss < 0.3 ? 0 : loss < 0.6 ? 1 : loss < 0.9 ? 2 : 3;
-  const base = mag <= 10 ? 0 : mag <= 30 ? 1 : mag <= 100 ? 2 : 3;
-  const cheer = comfort === 3 || mag >= 300 ? -1 : Math.max(0, base - comfort);
+  const base = mag <= 10 ? 0 : mag <= 25 ? 1 : mag <= 50 ? 2 : 3;
+  // 손실 -60~-90%는 응원을 작게(최대 1단계), -90% 이상이나 필요 변화 300% 이상은 위로만.
+  const cheer = comfort === 3 || mag >= 300 ? -1 : comfort === 2 ? Math.min(base, 1) : base;
   return { comfort, cheer };
 }

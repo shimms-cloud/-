@@ -26,7 +26,9 @@ const names = {
 for (const [n, want] of Object.entries(names)) assert.equal(parseLeverage(n), want, n);
 
 assert.deepEqual(scene(0.2, 0.05), { comfort: 0, cheer: 0 });
-assert.deepEqual(scene(0.5, 0.5), { comfort: 1, cheer: 1 });
+assert.deepEqual(scene(0.5, 0.26), { comfort: 1, cheer: 2 }); // TQQQ -50%: 불꽃 영차영차 + 차
+assert.deepEqual(scene(0.4, 0.8), { comfort: 1, cheer: 3 });
+assert.deepEqual(scene(0.75, 0.6), { comfort: 2, cheer: 1 }); // -60~-90%: 응원은 작게
 assert.equal(scene(0.95, 0.2).cheer, -1); // 손실 -90% 이상: 위로만
 assert.equal(scene(0.5, 4).cheer, -1); // 필요 변화 300% 이상: 위로만
 console.log('ok');
