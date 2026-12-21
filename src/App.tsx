@@ -124,7 +124,7 @@ export function App() {
         </>
       );
       say = COMFORT[comfort][0];
-      sub = cheer < 0 ? COMFORT[comfort][1] : `${COMFORT[comfort][1]} ${CHEER[cheer]}`;
+      sub = cheer < 0 || comfort >= 2 ? COMFORT[comfort][1] : `${COMFORT[comfort][1]} ${CHEER[Math.min(cheer, comfort)]}`;
       svg = stage(r.loss, cheer, comfort, { need: r.under, up: calc.L > 0 });
     }
   }
