@@ -42,7 +42,7 @@ function face(f, b) {
 }
 
 // 개미 한 마리. 발 가운데가 (0,0), 키는 약 96. 머리·가슴·배 세 마디와 꺾인 더듬이, 여섯 다리(팔 둘·작은 가운뎃다리 둘·다리 둘)예요.
-// pose: cheer 만세 점프 · push 바위 밀기 · slump 어깨 처짐 · pat 토닥이기 · sit 무릎 안고 앉기 · umbrella 우산 씌워 주기
+// pose: lift 머리 위로 선 받쳐 들기 · cheer 만세 점프 · push 바위 밀기 · slump 어깨 처짐 · pat 토닥이기 · sit 무릎 안고 앉기 · umbrella 우산 씌워 주기
 function ant(x, y, { pose = 'cheer', face: f = 'happy', delay = 0, s = 1, flip = false, speed = 0.55 } = {}) {
   const t0 = 1.1 + delay, b = t0.toFixed(2);
   const limb = (d, w = 3.6) => `<path d="${d}" stroke="${ANT}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -53,6 +53,7 @@ function ant(x, y, { pose = 'cheer', face: f = 'happy', delay = 0, s = 1, flip =
       ${limb(`M0 0 L${sx < 0 ? -3 : 3} -10 L0 -19`)}<circle cx="0" cy="-21" r="4" fill="${ANT}"/><circle cx="${sx < 0 ? -1 : 1}" cy="-22.2" r="1.3" fill="${SHINE}"/></g></g>`;
   const arms = {
     cheer: arm(-8, -28, 18, 0) + arm(8, 28, 18, speed / 2),
+    lift: arm(-8, -14, 5, 0, speed * 2) + arm(8, 14, 5, speed, speed * 2),
     push: arm(-6, 78, 8, 0) + arm(6, 88, 8, speed / 2),
     slump: arm(-8, 196, 0, 0) + arm(8, 164, 0, 0),
     pat: arm(-8, 196, 0, 0) + arm(8, 98, 14, 0, 0.9),
@@ -77,7 +78,7 @@ function ant(x, y, { pose = 'cheer', face: f = 'happy', delay = 0, s = 1, flip =
       ? `<animateTransform attributeName="transform" type="translate" values="0 0;0 -16;0 0;0 0" keyTimes="0;.42;.84;1" dur="${speed}s" begin="${b}s" repeatCount="indefinite" calcMode="spline" keySplines=".2 .8 .3 1;.6 0 .9 .4;0 0 1 1"/>`
       : pose === 'push'
         ? `<animateTransform attributeName="transform" type="translate" values="0 0;3 -1;0 0" dur="${speed}s" begin="${b}s" repeatCount="indefinite"/>`
-        : sway(pose === 'sit' ? 1.5 : 2, pose === 'sit' ? 3.2 : 2.6);
+        : pose === 'lift' ? sway(2.5, speed * 2) : sway(pose === 'sit' ? 1.5 : 2, pose === 'sit' ? 3.2 : 2.6);
   const squash = pose === 'cheer'
     ? `<animateTransform attributeName="transform" type="scale" values="1.08 .9;.95 1.07;1 1;1.08 .9" keyTimes="0;.3;.8;1" dur="${speed}s" begin="${b}s" repeatCount="indefinite"/>`
     : '';
@@ -116,7 +117,7 @@ const flame = (x, y, begin, s = 1) => `<g transform="translate(${x} ${y}) scale(
 
 const word = (x, y, t, begin, { color = RED, size = 18, loop = 0, anchor = 'middle' } = {}) => `<g transform="translate(${x} ${y})"><g transform="scale(0)">${pop(begin)}
   <g>${loop ? `<animateTransform attributeName="transform" type="scale" values="1;1.18;1" dur="${loop}s" begin="${begin + 0.45}s" repeatCount="indefinite"/>` : ''}
-  <text text-anchor="${anchor}" dominant-baseline="middle" font-size="${size}" font-weight="900" fill="${color}" stroke="#fff" stroke-width="4" paint-order="stroke">${t}</text></g></g></g>`;
+  <text text-anchor="${anchor}" dominant-baseline="middle" font-size="${size}" fill="${color}" stroke="#fff" stroke-width="4" paint-order="stroke">${t}</text></g></g></g>`;
 
 const tea = (x, y) => `<g transform="translate(${x} ${y})">
   ${[5, 11].map((sx, i) => `<path d="M${sx} -4 q-3 -4 0 -8 q3 -4 0 -8" stroke="#AAB2BF" stroke-width="1.5" fill="none" opacity="0">
@@ -127,10 +128,6 @@ const tea = (x, y) => `<g transform="translate(${x} ${y})">
 const heart = (x, y, begin) => `<g transform="translate(${x} ${y})"><g transform="scale(0)">${pop(begin)}<g>
   <animateTransform attributeName="transform" type="translate" values="0 0;0 -5;0 0" dur="1.8s" begin="${begin + 0.5}s" repeatCount="indefinite"/>
   <path d="M0 4 C-10 -3 -8 -12 -2 -11 C0 -11 0 -9 0 -8 C0 -9 0 -11 2 -11 C8 -12 10 -3 0 4Z" fill="${RED}" opacity=".85"/></g></g></g>`;
-
-const boulder = (x, y) => `<g transform="translate(${x} ${y})"><g>
-  <animateTransform attributeName="transform" type="rotate" values="0;-14;0" dur="1.1s" begin="1.1s" repeatCount="indefinite"/>
-  <circle r="24" fill="#9AA1AD"/><path d="M-10 -8 l8 4 M5 8 l8 -5 M-3 13 l4 -7 M2 -16 l-3 7" stroke="#6F7682" stroke-width="2.5" stroke-linecap="round"/></g></g>`;
 
 // 비구름: heavy면 더 어둡고 빗방울이 많아요
 function rain(cx, top, heavy) {
@@ -194,31 +191,39 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     return `<g><animateMotion path="${recPath}" keyPoints="${from};${from};${to}" keyTimes="0;${k};1" dur="${begin + dur}s" fill="freeze" calcMode="spline" keySplines="0 0 1 1;0.23 1 0.32 1"/>${inner}</g>`;
   };
 
-  let fig = '';
-  const S = 0.56;
+  // 개미는 그림이 기준선·글자와 겹치지 않게 늘 회복선 아래에 있어요.
+  // 기운 나는 장면: 회복선을 머리에 이고 '영차' 밀어 올리며 펜 끝을 따라가요. 우울한 장면: 바닥(지금 가격)에 머물러요.
+  let fig = '', back = '';
+  const S = 0.56, H = 80 * S; // H: 발에서 머리 꼭대기까지 높이. 이만큼 내려 서면 머리가 선에 닿아요
+  const under = (inner) => `<g transform="translate(0 ${H.toFixed(1)})">${inner}</g>`;
   if (recovered) {
-    fig = ant(XM + 40, yb, { s: S }) + ant(XM + 80, yb, { s: S, delay: 0.27 }) + word(XM + 60, yb - 58, '짝짝짝!', 1.2, { loop: 0.55, size: 15 });
-  } else if (m === 'happy') {
-    // 펜 끝에 올라타 깃발까지 같이 가요. 불꽃 단계면 뒤에 불꽃이 붙어요.
-    const boost = cheer >= 2 ? `<g transform="translate(-22 -6) rotate(-70)">${flame(0, 0, 1.15, 0.6)}</g>` : '';
-    fig = ride(`<g transform="translate(-26 0)">${boost}${ant(0, 0, { s: S * 0.92, delay: 0.27 })}</g>`, 0, 0.62, recDur)
-      + ride(`${boost}${ant(0, 0, { s: S })}${cheer > 0 ? word(0, -68, '영차', 1.3, { loop: 1.1, size: 15 }) : ''}`, 0, 0.74, recDur);
-  } else if (m === 'strain') {
-    // 바위를 밀며 선의 중간까지 힘겹게 올라가요
-    fig = ride(`<g transform="translate(18 -12) scale(.5)">${boulder(0, 0)}</g>${ant(-2, 0, { pose: 'push', face: 'fight', speed: 0.7, s: S })}<g transform="translate(-22 4)">${ant(0, 0, { pose: 'push', face: 'worry', speed: 0.7, delay: 0.2, s: S * 0.92 })}</g>${word(-6, -62, '영차…', 1.3, { color: '#4E5968', size: 14, loop: 1.4 })}`, 0.04, 0.5, recDur * 1.8);
+    fig = ant(150, BOT - 6, { s: S }) + ant(196, BOT - 6, { s: S, delay: 0.27 }) + word(173, BOT - 70, '짝짝짝!', 1.2, { loop: 0.55, size: 16 });
+  } else if (m === 'happy' || m === 'strain') {
+    const happy = m === 'happy';
+    const boost = happy && cheer >= 2 ? `<g transform="translate(-16 ${H - 4}) rotate(-60)">${flame(0, 0, 1.15, 0.55)}</g>` : '';
+    const say = happy ? (cheer > 0 ? '영차!' : '') : '영차…';
+    let [lead, tail, dur] = happy ? [0.7, 0.58, recDur] : [0.42, 0.32, recDur * 1.8];
+    // 본주 10% 점 바로 밑에서 멈추면 점과 머리가 겹쳐요: 점보다 조금 앞에서 멈춰요
+    if (Math.abs(need) > 0.15 && tickT > 0.28 && tickT < lead + 0.1) [lead, tail] = [tickT - 0.1, tickT - 0.21];
+    const opt = (f, d, sc = S) => ({ pose: 'lift', face: f, s: sc, delay: d, speed: happy ? 0.5 : 0.8 });
+    back = ride(under(boost + ant(0, 0, opt(happy ? 'happy' : 'worry', 0.25, S * 0.94))), 0.08, tail, dur)
+      + ride(under(boost + ant(0, 0, opt(happy ? 'happy' : 'fight', 0)))
+        + (say ? word(20, H * 0.55, say, 1.3, { color: happy ? RED : '#4E5968', size: 15, loop: happy ? 1.1 : 1.4, anchor: 'start' }) : ''), 0.18, lead, dur);
   } else {
-    // 바닥(지금 가격)에 머물러요. 비구름이 그 위에 와요.
+    // 바닥(지금 가격)에 머물러요. 작은 비구름이 머리 위에 와요(매수가 선 아래로).
     const [ax, ay] = at(0.06), [bx, by] = at(0.13);
+    const cloudY = Math.max(ay - 80, yb + 24);
+    const cloud = (heavy) => `<g transform="translate(${ax + 18} ${cloudY}) scale(.7) translate(${-(ax + 18)} ${-cloudY})">${rain(ax + 18, cloudY, heavy)}</g>`;
     fig = m === 'gloomy'
-      ? rain(ax + 16, Math.max(ay - 96, 30), false) + ant(ax, ay, { pose: 'slump', face: 'worry', s: S }) + ant(bx, by, { pose: 'pat', face: 'worry', s: S * 0.92, flip: true, delay: 0.3 })
-        + word(bx + 30, Math.max(ay - 30, 58), '끙…', 1.5, { color: GREY, size: 13 })
-      : rain(ax + 16, Math.max(ay - 100, 30), true) + ant(ax, ay, { pose: 'umbrella', face: 'worry', s: S }) + ant(bx - 6, by, { pose: 'sit', face: 'sad', s: S })
-        + heart(bx + 24, Math.max(ay - 52, 50), 3.6);
+      ? cloud(false) + ant(ax, ay, { pose: 'slump', face: 'worry', s: S }) + ant(bx, by, { pose: 'pat', face: 'worry', s: S * 0.92, flip: true, delay: 0.3 })
+        + word(bx + 30, ay - 30, '끙…', 1.5, { color: GREY, size: 14 })
+      : cloud(true) + ant(ax, ay, { pose: 'umbrella', face: 'worry', s: S }) + ant(bx - 6, by, { pose: 'sit', face: 'sad', s: S })
+        + heart(bx + 24, ay - 46, 3.6);
   }
 
-  return `<svg viewBox="0 0 320 ${g}" role="img" aria-label="${recovered ? `매수가 ${fmt(buy)}보다 지금 가격 ${fmt(cur)}이 높아요` : `매수가 ${fmt(buy)}에서 ${fmt(cur)}로 ${pct(loss)}% 떨어졌고, 본주가 ${pct(need)}% ${verb} 본전이에요`}">
+  return `<svg viewBox="0 0 320 ${g}" font-family="Jua, sans-serif" role="img" aria-label="${recovered ? `매수가 ${fmt(buy)}보다 지금 가격 ${fmt(cur)}이 높아요` : `매수가 ${fmt(buy)}에서 ${fmt(cur)}로 ${pct(loss)}% 떨어졌고, 본주가 ${pct(need)}% ${verb} 본전이에요`}">
   ${sad ? `<rect width="320" height="${g}" rx="16" fill="${m === 'down' ? '#E5E8EB' : '#F2F4F6'}" opacity="0"><animate attributeName="opacity" values="0;1" dur="1s" begin="1s" fill="freeze"/></rect>` : ''}
-  ${recovered ? '' : `<g opacity="0">${hidden(1.1 + recDur * 0.5)}<text x="${X0}" y="28" font-size="17" font-weight="900" fill="#333D4B">본주가 <tspan fill="${needColor}">${pct(need)}%</tspan> ${verb} 본전</text></g>`}
+  ${recovered ? '' : `<g opacity="0">${hidden(1.1 + recDur * 0.5)}<text x="${X0}" y="28" font-size="17" fill="#333D4B">본주가 <tspan fill="${needColor}">${pct(need)}%</tspan> ${verb} 본전</text></g>`}
   <g>
     <animateTransform attributeName="transform" type="translate" values="0 0;-4 2;4 -2;-2 1;0 0" dur=".32s" begin=".7s" fill="freeze"/>
     <path d="M${X0} ${yb.toFixed(1)} H${X1}" stroke="#C9CED6" stroke-width="1.5" stroke-dasharray="4 4"/>
@@ -230,7 +235,9 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     <circle cx="${XM}" cy="${yc.toFixed(1)}" r="5" fill="none" stroke="${BLUE}" stroke-width="2" opacity="0">
       <animate attributeName="r" values="5;20" dur=".6s" begin=".7s" ${EASE_OUT} keyTimes="0;1"/>
       <animate attributeName="opacity" values=".7;0" dur=".6s" begin=".7s"/></circle>
-    ${word(XM - 4, Math.min(yc + 18, BOT + 8), `지금 ${fmt(cur)} · −${pct(loss)}%`, 0.7, { color: BLUE, size: 12 })}
+    ${word(XM - 7, yc + 13, `지금 ${fmt(cur)}`, 0.7, { color: BLUE, size: 12, anchor: 'end' })}
+    ${word(XM - 7, yc + 27, `−${pct(loss)}%`, 0.75, { color: BLUE, size: 12, anchor: 'end' })}
+    ${back}
     <path d="${recPath} L${X1} ${BOT} L${XM} ${BOT}Z" fill="${RED}" opacity="0"><animate attributeName="opacity" values="0;${sad ? 0.04 : 0.07}" dur=".8s" begin="${1.1 + recDur * 0.5}s" fill="freeze"/></path>
     <g opacity="${recOpacity}">
       <polyline points="${rec}" fill="none" stroke="${RED}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0"><animate attributeName="opacity" values="0;.12" dur=".6s" begin="${1.1 + recDur / 2}s" fill="freeze"/></polyline>
@@ -246,7 +253,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
       <path d="M0 4 V-36" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/><circle cy="-37" r="2.5" fill="${INK}"/>
       <g>${sad ? '' : `<animateTransform attributeName="transform" type="skewY" values="0;-5;0;4;0" dur="1.2s" begin="${flagAt + 0.3}s" repeatCount="indefinite"/>`}
         <path d="M-1 -35 H-38 L-33 -26.5 L-38 -18 H-1 Z" fill="${ACC}"/>
-        <text x="-18" y="-22.5" font-size="11" font-weight="800" text-anchor="middle" fill="#fff">본전</text></g></g></g>
+        <text x="-18" y="-22.5" font-size="11" text-anchor="middle" fill="#fff">본전</text></g></g></g>
   </g>
   ${fig}
 </svg>`;

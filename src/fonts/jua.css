@@ -1,0 +1,6 @@
+/* 개미 장면 글자에만 쓰는 둥근 글꼴 Jua(SIL OFL 1.1, public/licenses/Jua-OFL.txt, 번들에 같이 들어가요). 장면에 나오는 글자만 남긴 부분 글꼴이라 가벼워요. */
+@font-face {
+  font-family: 'Jua';
+  src: url('./jua-scene.woff2') format('woff2');
+  font-display: swap;
+}
