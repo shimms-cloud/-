@@ -9,7 +9,7 @@ function ant(x, y, { calm = false, delay = 0, dur = '.6s', amp = '8px', s = 1, p
     : `<g>${arm(41, 42, 49, 24)}</g>`;
   const eyes = calm
     ? `<path d="M22 26 q3 3 6 0 M32 26 q3 3 6 0" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/>`
-    : `<ellipse cx="25" cy="26" rx="3.2" ry="3.8" fill="#fff"/><ellipse cx="35" cy="26" rx="3.2" ry="3.8" fill="#fff"/><circle cx="25.6" cy="26.8" r="1.8" fill="#1e2129"/><circle cx="35.6" cy="26.8" r="1.8" fill="#1e2129"/>`;
+    : `<path d="M21.5 23.5 l5 3 l-5 3 M38.5 23.5 l-5 3 l5 3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
   const mouth = calm ? `<path d="M27 32 q3 2 6 0" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/>` : `<path d="M26.5 31 Q30 36.5 33.5 31 Z" fill="#fff"/>`;
   return `<g transform="translate(${x - 30 * s} ${y - 80 * s}) scale(${s})"><g class="${calm ? 'breathe' : 'hop'}">
     <path d="M24 12 Q18 0 9 3 M36 12 Q42 0 51 3" stroke="${ANT}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
@@ -52,7 +52,7 @@ export function stage(loss, cheer, comfort) {
     <text x="16" y="${y0 - 8}" font-size="11" fill="#6b7684">내 매수가</text>
     <polyline points="${pts}" fill="none" stroke="#3182f6" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
     <circle cx="${xl}" cy="${yl.toFixed(0)}" r="4.5" fill="#3182f6"/>
-    <text x="${xl}" y="${(yl + 18).toFixed(0)}" font-size="11" fill="#3182f6" text-anchor="middle">지금 −${pct(loss)}%</text>
+    <text x="${xl}" y="${(yl + 18).toFixed(0)}" font-size="11" fill="#3182f6" text-anchor="middle">${loss > 0 ? `지금 −${pct(loss)}%` : "본전 넘었어요"}</text>
     <path d="M${xl} ${yl.toFixed(0)} Q248 ${yl.toFixed(0)} 296 ${y0}" fill="none" stroke="#f04452" stroke-width="3" stroke-linecap="round" opacity=".55"/>
     <g transform="translate(296 ${y0})"><path d="M0 0 V-26" stroke="#1e2129" stroke-width="2"/><path d="M0 -26 h-22 l5 6 -5 6 h22 z" fill="#f2b33d"/><text x="-11" y="-16" font-size="9" font-weight="700" text-anchor="middle" fill="#1e2129">본전</text></g>
     <g>${fig}</g>

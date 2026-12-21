@@ -12,6 +12,7 @@ def logo(bg, flag, flag_text, robe_edge, title):
 <rect width="600" height="600" fill="{bg}"/>
 <g transform="translate(48 40) scale(0.86)">
 <!-- 깃대와 깃발 -->
+<path d="M410 92 V470" stroke="{WHITE}" stroke-width="32" stroke-linecap="round"/>
 <path d="M410 92 V470" stroke="{ANT}" stroke-width="16" stroke-linecap="round"/>
 <path d="M418 96 C462 82 500 112 548 96 V206 C500 222 462 192 418 206 Z" fill="{flag}"/>
 <path transform="translate({tx:.1f} {ty}) scale({s})" d="{d}" fill="{flag_text}"/>
@@ -20,12 +21,14 @@ def logo(bg, flag, flag_text, robe_edge, title):
 <path d="M240 430 V470" stroke="{robe_edge}" stroke-width="8" stroke-linecap="round"/>
 <path d="M304 440 L398 300" stroke="{robe_edge}" stroke-width="62" stroke-linecap="round"/>
 <path d="M304 440 L398 300" stroke="{WHITE}" stroke-width="46" stroke-linecap="round"/>
-<circle cx="410" cy="292" r="34" fill="{ANT}"/>
+<circle cx="410" cy="292" r="34" fill="{ANT}" stroke="{WHITE}" stroke-width="8"/>
 <!-- 더듬이 -->
+<path d="M200 214 Q176 136 128 126 M282 214 Q306 136 354 126" stroke="{WHITE}" stroke-width="32" fill="none" stroke-linecap="round"/>
+<circle cx="126" cy="126" r="26" fill="{WHITE}"/><circle cx="356" cy="126" r="26" fill="{WHITE}"/>
 <path d="M200 214 Q176 136 128 126 M282 214 Q306 136 354 126" stroke="{ANT}" stroke-width="16" fill="none" stroke-linecap="round"/>
 <circle cx="126" cy="126" r="18" fill="{ANT}"/><circle cx="356" cy="126" r="18" fill="{ANT}"/>
 <!-- 머리, 머리띠, 얼굴 -->
-<circle cx="241" cy="320" r="124" fill="{ANT}"/>
+<circle cx="241" cy="320" r="124" fill="{ANT}" stroke="{WHITE}" stroke-width="10"/>
 <rect x="117" y="236" width="248" height="46" rx="23" fill="{WHITE}"/>
 <path d="M125 259 H357" stroke="{ACC}" stroke-width="10"/>
 <path d="M180 314 l34 20 l-34 20 M302 314 l-34 20 l34 20" stroke="{WHITE}" stroke-width="13" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
