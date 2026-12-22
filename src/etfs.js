@@ -24,8 +24,21 @@ export const ETFS = [
   ['', 'KODEX 미국나스닥100레버리지(합성 H)', 2], ['', 'TIGER 미국나스닥100레버리지(합성)', 2],
 ].map(([ticker, name, L]) => ({ ticker: String(ticker), name: String(name), L: Number(L) }));
 
+// 투자자들이 부르는 별명 → 검색어
+const ALIAS = { 곱버스: '200선물인버스2x', 티큐: 'tqqq', 속슬: 'soxl', 속스: 'soxs' };
+const norm = (s) => s.toLowerCase().replace(/\s+/g, '');
+
 export function searchEtfs(q, limit = 6) {
-  const s = q.trim().toLowerCase().replace(/\s+/g, '');
+  const s = ALIAS[norm(q)] ?? norm(q);
   if (!s) return [];
-  return ETFS.filter((e) => (e.ticker + e.name).toLowerCase().replace(/\s+/g, '').includes(s)).slice(0, limit);
+  // 티커가 맞으면 그 종목만 보여요. 이름까지 찾으면 'TQQQ'에 'ShorT QQQ' 인버스가 섞여 나와요.
+  const byTicker = ETFS.filter((e) => e.ticker.toLowerCase().startsWith(s));
+  return (byTicker.length ? byTicker : ETFS.filter((e) => norm(e.ticker + e.name).includes(s))).slice(0, limit);
+}
+
+// 첫 단어가 티커나 별명과 정확히 같으면 그 배수. 아니면 null
+export function knownLeverage(q) {
+  const w = norm(q.trim().split(/\s+/)[0]);
+  if (!w) return null;
+  return (ALIAS[w] ? searchEtfs(w)[0] : ETFS.find((e) => e.ticker.toLowerCase() === w))?.L ?? null;
 }

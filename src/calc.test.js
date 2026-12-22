@@ -1,3 +1,4 @@
+import { knownLeverage, searchEtfs } from './etfs.js';
 import assert from 'node:assert/strict';
 import { recovery, parseLeverage, scene, lossAfter, timesLike } from './calc.js';
 
@@ -43,4 +44,14 @@ assert.equal(timesLike(100, 50, 1), 1);
 assert.equal(timesLike(100, 50, -0.02), null);
 assert.equal(timesLike(100, 120, 0.1), null);
 
+// 종목 자동 파악
+const tickers = (q) => searchEtfs(q).map((e) => e.ticker).join();
+assert.equal(tickers('TQQQ'), 'TQQQ'); // 인버스(SQQQ 등)가 섞이면 안 돼요
+assert.equal(tickers('곱버스'), '252670,252710');
+assert.equal(tickers('kodex레버리지'), '122630');
+assert.equal(knownLeverage(' sqqq '), -3);
+assert.equal(knownLeverage('곱버스'), -2);
+assert.equal(knownLeverage('TQQQ 적립'), 3);
+assert.equal(knownLeverage(''), null);
+assert.equal(knownLeverage('KODEX'), null);
 console.log('ok');

@@ -15,7 +15,7 @@ import {
 import { type ComponentProps, memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Banner } from './Banner';
 import { lossAfter, parseLeverage, recovery, scene, timesLike } from './calc.js';
-import { searchEtfs } from './etfs.js';
+import { knownLeverage, searchEtfs } from './etfs.js';
 import { MASCOT, pct, stage } from './scene.js';
 
 const LEVERAGES = [
@@ -109,6 +109,7 @@ export function App() {
   const [q, setQ] = useState('');
   const [showHits, setShowHits] = useState(false);
   const [L, setL] = useState('');
+  const autoL = useRef(false); // 배수를 이름에서 알아낸 건지(직접 고른 배수는 이름을 고쳐도 그대로 둬요)
   const [buy, setBuy] = useState('');
   const [cur, setCur] = useState('');
   const [today, setToday] = useState('');
@@ -139,8 +140,18 @@ export function App() {
   const onName = useCallback((v: string) => {
     setQ(v);
     setShowHits(true);
-    const l = parseLeverage(v);
-    if (l !== null && levLabel(l)) setL(String(l));
+    const l = knownLeverage(v) ?? parseLeverage(v);
+    if (l !== null && levLabel(l)) {
+      setL(String(l));
+      autoL.current = true;
+    } else if (autoL.current) {
+      setL(''); // 다른 종목으로 바꿔 적는 중이면 이전 종목의 배수를 남기지 않아요
+      autoL.current = false;
+    }
+  }, []);
+  const pickL = useCallback((v: string) => {
+    setL(v);
+    autoL.current = false;
   }, []);
   const hideHits = useCallback(() => void setTimeout(() => setShowHits(false), 150), []);
 
@@ -178,6 +189,7 @@ export function App() {
               onClick={() => {
                 setQ(e.ticker ? `${e.ticker} ${e.name}` : e.name);
                 setL(String(e.L));
+                autoL.current = true;
                 setShowHits(false);
               }}
               contents={<ListRow.Texts type="2RowTypeA" top={e.ticker || e.name} bottom={e.ticker ? e.name : '국내 상장'} />}
@@ -191,7 +203,7 @@ export function App() {
         <Text typography="t7" color={colors.grey600} style={{ padding: '0 24px 8px' }}>
           배수 (−는 본주가 내릴 때 오르는 인버스예요)
         </Text>
-        <Leverage value={L} onChange={setL} />
+        <Leverage value={L} onChange={pickL} />
       </div>
 
       {/* 꼭 넣어야 하는 두 가격은 나란히 둬서 한눈에 비교돼요. TextField 바깥 여백(20)이 가운데서 겹치지 않게 당겨요 */}
@@ -242,7 +254,7 @@ export function App() {
                 color="dark"
                 onClick={() => {
                   setQ(p.name === '직접 입력' ? '' : p.name);
-                  setL(String(p.L));
+                  pickL(String(p.L));
                   setBuy(String(p.buy));
                   setCur(String(p.cur));
                   setToday(p.today === undefined ? '' : String(+(p.today * 100).toFixed(2)));
