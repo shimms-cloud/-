@@ -65,6 +65,7 @@ export function App() {
   const [sheet, setSheet] = useState(false);
   const [runs, setRuns] = useState(0); // 계산할 때마다 장면을 새로 그려 애니메이션을 처음부터 재생해요
   const sceneRef = useRef<HTMLDivElement>(null);
+  const [variant, setVariant] = useState(() => Math.floor(Math.random() * 4)); // 올라가는 연출 번호
   const [move, setMove] = useState('10');
   const resultRef = useRef<HTMLDivElement>(null);
 
@@ -104,6 +105,7 @@ export function App() {
     if (!calc || Math.sign(calc.L) !== Math.sign(c.L)) setMove(c.L > 0 ? '10' : '-10'); // 인버스는 본주가 내려야 회복해요
     setCalc(c);
     setRuns((n) => n + 1);
+    setVariant((v) => (v + 1 + Math.floor(Math.random() * 3)) % 4); // 바로 전과 다른 연출이 나와요
     setSheet(true);
     const next = [c, ...recent.filter((p) => p.name !== c.name || p.buy !== c.buy || p.cur !== c.cur)].slice(0, 5);
     setRecent(next);
@@ -135,7 +137,7 @@ export function App() {
       );
       say = COMFORT[comfort][0];
       sub = cheer < 0 || comfort >= 2 ? COMFORT[comfort][1] : `${COMFORT[comfort][1]} ${CHEER[Math.min(cheer, comfort)]}`;
-      svg = stage(r.loss, cheer, comfort, { need: r.under, up: calc.L > 0, buy: calc.buy, cur: calc.cur, L: calc.L });
+      svg = stage(r.loss, cheer, comfort, { need: r.under, up: calc.L > 0, buy: calc.buy, cur: calc.cur, L: calc.L, variant });
     }
   }
 

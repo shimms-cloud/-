@@ -151,11 +151,11 @@ function rain(cx, top, heavy) {
 
 const fmt = (n) => new Intl.NumberFormat('ko-KR', { maximumFractionDigits: n >= 100 ? 0 : 2 }).format(n);
 
-// opts: need 본전까지 필요한 본주 변화(인버스면 음수), up 본주가 올라야 하면 true, buy·cur 실제 가격, L 배수
+// opts: variant 올라가는 연출 번호(0 영차 들기 · 1 개미 행렬 · 2 목말 탑 · 3 통통 점프), need 본전까지 필요한 본주 변화(인버스면 음수), up 본주가 올라야 하면 true, buy·cur 실제 가격, L 배수
 // 차트는 실제 숫자로 그려요: 세로축은 매수가~지금 가격 범위, 오른쪽 회복선은 ETF = 지금가 × (1 + 본주 변화)^배수 공식이에요.
 // 개미는 차트 위에 있어요: 기운 나는 장면은 회복선 끝(그리는 펜 끝)을 타고 오르고, 우울한 장면은 바닥(지금 가격)에 머물러요.
 // shortcut: 하락선의 출렁임과 회복선의 굴곡(wave)은 보기 좋게 넣은 모양이에요(과거 시세가 없어서). 시작·끝점과 큰 흐름은 공식 그대로예요.
-export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cur = 100 * (1 - loss), L = up ? 2 : -2 } = {}) {
+export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cur = 100 * (1 - loss), L = up ? 2 : -2, variant = 0 } = {}) {
   const recovered = cur >= buy;
   const m = recovered ? 'happy' : mood(loss);
   const sad = m === 'gloomy' || m === 'down';
@@ -211,10 +211,36 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     let [lead, tail, dur] = happy ? [0.7, 0.58, recDur] : [0.42, 0.32, recDur * 1.8];
     // 본주 10% 점 바로 밑에서 멈추면 점과 머리가 겹쳐요: 점보다 조금 앞에서 멈춰요
     if (Math.abs(need) > 0.15 && tickT > 0.28 && tickT < lead + 0.1) [lead, tail] = [tickT - 0.1, tickT - 0.21];
-    const opt = (f, d, sc = S) => ({ pose: 'lift', face: f, s: sc, delay: d, speed: happy ? 0.5 : 0.8 });
-    back = ride(under(boost + ant(0, 0, opt(happy ? 'happy' : 'worry', 0.25, S * 0.94))), 0.08, tail, dur)
-      + ride(under(boost + ant(0, 0, opt(happy ? 'happy' : 'fight', 0)))
-        + (say ? word(20, H * 0.55, say, 1.3, { color: happy ? RED : '#4E5968', size: 15, loop: happy ? 1.1 : 1.4, anchor: 'start' }) : ''), 0.18, lead, dur);
+    const opt = (f, d, sc = S, pose = 'lift') => ({ pose, face: f, s: sc, delay: d, speed: happy ? 0.5 : 0.8 });
+    const fA = happy ? 'happy' : 'fight', fB = happy ? 'happy' : 'worry';
+    const shout = (t, x, y, anchor = 'start') => (t ? word(x, y, t, 1.3, { color: happy ? RED : '#4E5968', size: 15, loop: happy ? 1.1 : 1.4, anchor }) : '');
+    // 올라가는 연출 4가지. 계산할 때마다 바뀌어요(variant). 모두 회복선 아래라 기준선·글자와 겹치지 않아요.
+    const carry = () =>
+      ride(under(boost + ant(0, 0, opt(fB, 0.25, S * 0.94))), 0.08, tail, dur)
+      + ride(under(boost + ant(0, 0, opt(fA, 0))) + shout(say, 20, H * 0.55), 0.18, lead, dur);
+    // 개미 행렬: 작은 개미 넷이 간격을 두고 줄지어 선을 들어요
+    const parade = () => {
+      const sc = S * 0.78, h = 80 * sc;
+      return [0, 1, 2, 3].map((i) => ride(`<g transform="translate(0 ${h.toFixed(1)})">${ant(0, 0, opt(i % 2 ? fB : fA, i * 0.18, sc))}</g>${i === 1 ? shout(happy ? '영차 영차' : '끄응 영차', 12, h + 14, 'middle') : ''}`,
+        0.04 + i * 0.07, lead - (3 - i) * 0.08, dur)).join('');
+    };
+    // 목말 탑: 아래 개미가 위 개미 발을 받치고, 위 개미가 머리로 선을 받쳐요. 선 밑 공간이 모자라면 영차 들기로 바꿔요.
+    const tower = () => {
+      // 선 밑 공간에 맞춰 크기를 골라요(보통 → 조금 작게). 그래도 모자라면 영차 들기로 바꿔요.
+      for (const sc of [S, S * 0.8, S * 0.68]) {
+        const h = 80 * sc, from = Array.from({ length: 50 }, (_, i) => i / 50).find((t) => at(t)[1] + 2 * h - 4 <= BOT);
+        if (from === undefined || from > lead - 0.12) continue;
+        return `<g opacity="0">${hidden(1.1 + dur * 0.15)}${ride(`<g transform="translate(0 ${(2 * h - 4).toFixed(1)})">${ant(0, 0, opt(fB, 0.2, sc))}</g><g transform="translate(0 ${h.toFixed(1)})">${ant(0, 0, opt(fA, 0, sc))}</g>${shout(happy ? '하나 둘!' : '조금만 더…', 20, h)}`, from, lead, dur)}</g>`;
+      }
+      return carry();
+    };
+    // 통통 점프: 선 밑에서 뛰어올라 머리로 선을 튕겨요(점프 높이 16만큼 더 내려 서요)
+    const hop = () => {
+      const j = (inner) => `<g transform="translate(0 ${(H + 16).toFixed(1)})">${inner}</g>`;
+      return ride(j(ant(0, 0, opt(fB, 0.27, S * 0.94, 'cheer'))), 0.08, tail, dur)
+        + ride(j(ant(0, 0, opt(fA, 0, S, 'cheer'))) + shout(happy ? '통통!' : '영차…', 20, H * 0.7), 0.18, lead, dur);
+    };
+    back = [carry, parade, tower, hop][((variant % 4) + 4) % 4]();
   } else {
     // 바닥(지금 가격)에 머물러요. 작은 비구름이 머리 위에 와요(매수가 선 아래로).
     const [ax, ay] = at(0.06), [bx, by] = at(0.13);
