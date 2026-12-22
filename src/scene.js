@@ -84,8 +84,9 @@ function ant(x, y, { office = false, pose = 'cheer', face: f = 'happy', delay = 
         ${antennae(-83)}<path d="M-27 -65 C-27 -83 -15 -91 0 -91 C15 -91 27 -83 27 -65Z" fill="#FFC21F"/><path d="M-6 -65 V-89.8 Q0 -92 6 -89.8 V-65Z" fill="#F5AF10"/>
         <rect x="-33" y="-68" width="66" height="7.5" rx="3.75" fill="#E89F00"/><circle cy="-76" r="7.5" fill="#fff"/><path d="M0 -81 L4.8 -73 H-4.8Z" fill="${RED}"/></g></g>`;
   const head = (office ? antennae(-78) : '') + oval(0, -56, 28, 24, skin) + face(office, f, t0) + top;
+  // 우산은 옆에 앉은 개미 쪽으로 기울여 씌워 줘요
   const umbrella = pose === 'umbrella'
-    ? `${limb('M39 -34 V-104', INK, 2.6)}<path d="M-3 -100 Q35 -142 73 -100 Q64 -106 54 -100 Q44 -106 35 -100 Q26 -106 16 -100 Q6 -106 -3 -100Z" fill="${BLUE}" opacity=".9"/>`
+    ? `${limb('M39 -34 L61 -112', INK, 2.6)}<path d="M18 -100 Q62 -146 106 -100 Q95 -106 84 -100 Q73 -106 62 -100 Q51 -106 40 -100 Q29 -106 18 -100Z" fill="${BLUE}" opacity=".9"/>`
     : '';
   // 몸 전체 움직임: 응원은 찌그러졌다 튀어 오르고, 우울은 느리게 숨만 쉬어요
   const motion = pose === 'cheer'
@@ -118,9 +119,10 @@ const heart = (x, y, begin) => `<g transform="translate(${x} ${y})"><g transform
   <path d="M0 4 C-10 -3 -8 -12 -2 -11 C0 -11 0 -9 0 -8 C0 -9 0 -11 2 -11 C8 -12 10 -3 0 4Z" fill="${RED}" opacity=".85"/></g></g></g>`;
 
 // 비구름: heavy면 더 어둡고 빗방울이 많아요
+// heavy(우산 장면)면 비가 우산 양옆으로만 내려요
 function rain(cx, top, heavy) {
   const drops = Array.from({ length: heavy ? 12 : 6 }, (_, i) => {
-    const x = cx - 70 + ((i * 47) % 140), d = ((i * 0.37) % 1).toFixed(2);
+    const x = heavy ? cx + (i % 2 ? 1 : -1) * (54 + ((i * 7) % 22)) : cx - 70 + ((i * 47) % 140), d = ((i * 0.37) % 1).toFixed(2);
     return `<path d="M${x} ${top + 18} l-2 8" stroke="${heavy ? '#8B95A1' : '#B0B8C1'}" stroke-width="2" stroke-linecap="round" opacity="0">
       <animate attributeName="opacity" values="0;.9;0" dur=".9s" begin="${(1.2 + Number(d)).toFixed(2)}s" repeatCount="indefinite"/>
       <animateTransform attributeName="transform" type="translate" values="0 0;-6 ${heavy ? 70 : 60}" dur=".9s" begin="${(1.2 + Number(d)).toFixed(2)}s" repeatCount="indefinite"/></path>`;
@@ -250,7 +252,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     const down = m === 'down', fSad = down ? 'sad' : 'worry';
     const skyY = ay - 88; // 머리 위 소품 높이
     const rainy = () => {
-      const cloud = `<g transform="translate(${ax + 18} ${skyY}) scale(.6) translate(${-(ax + 18)} ${-skyY})">${rain(ax + 18, skyY, down)}</g>`;
+      const cx = ax + (down ? 36 : 18), cloud = `<g transform="translate(${cx} ${skyY}) scale(.6) translate(${-cx} ${-skyY})">${rain(cx, skyY, down)}</g>`;
       return down
         ? cloud + ant(bx + 2, by, { office: true, pose: 'sit', face: 'sad', s: S }) + ant(ax, ay, { pose: 'umbrella', face: 'worry', s: S }) + heart(bx + 30, ay - 52, 3.6)
         : cloud + ant(ax, ay, { office: true, pose: 'slump', face: 'worry', s: S }) + ant(bx, by, { pose: 'pat', face: 'worry', s: S, flip: true, delay: 0.3 })
