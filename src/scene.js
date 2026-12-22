@@ -151,7 +151,7 @@ function rain(cx, top, heavy) {
 
 const fmt = (n) => new Intl.NumberFormat('ko-KR', { maximumFractionDigits: n >= 100 ? 0 : 2 }).format(n);
 
-// opts: variant 올라가는 연출 번호(0 영차 들기 · 1 개미 행렬 · 2 목말 탑 · 3 통통 점프), need 본전까지 필요한 본주 변화(인버스면 음수), up 본주가 올라야 하면 true, buy·cur 실제 가격, L 배수
+// opts: variant 연출 번호(기운 날 때 0 영차 들기 · 1 개미 행렬 · 2 목말 탑 · 3 통통 점프 / 우울할 때 0 비 · 1 담요와 차 · 2 달밤 · 3 안아 주기), need 본전까지 필요한 본주 변화(인버스면 음수), up 본주가 올라야 하면 true, buy·cur 실제 가격, L 배수
 // 차트는 실제 숫자로 그려요: 세로축은 매수가~지금 가격 범위, 오른쪽 회복선은 ETF = 지금가 × (1 + 본주 변화)^배수 공식이에요.
 // 개미는 차트 위에 있어요: 기운 나는 장면은 회복선 끝(그리는 펜 끝)을 타고 오르고, 우울한 장면은 바닥(지금 가격)에 머물러요.
 // shortcut: 하락선의 출렁임과 회복선의 굴곡(wave)은 보기 좋게 넣은 모양이에요(과거 시세가 없어서). 시작·끝점과 큰 흐름은 공식 그대로예요.
@@ -259,15 +259,49 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     };
     back = [carry, parade, tower, hop][((variant % 4) + 4) % 4]();
   } else {
-    // 바닥(지금 가격)에 머물러요. 작은 비구름이 머리 위에 와요(매수가 선 아래로).
-    const [ax, ay] = at(0.06), [bx, by] = at(0.13);
-    const cloudY = Math.max(ay - 80, yb + 20);
-    const cloud = (heavy) => `<g transform="translate(${ax + 18} ${cloudY}) scale(.6) translate(${-(ax + 18)} ${-cloudY})">${rain(ax + 18, cloudY, heavy)}</g>`;
-    fig = m === 'gloomy'
-      ? cloud(false) + ant(ax, ay, { pose: 'slump', face: 'worry', s: S }) + ant(bx, by, { pose: 'pat', face: 'worry', s: S * 0.92, flip: true, delay: 0.3 })
-        + word(bx + 30, ay - 30, '끙…', 1.5, { color: GREY, size: 14 })
-      : cloud(true) + ant(ax, ay, { pose: 'umbrella', face: 'worry', s: S }) + ant(bx - 6, by, { pose: 'sit', face: 'sad', s: S })
-        + heart(bx + 34, ay - 28, 3.6);
+    // 차트 바닥(회복선 아래 빈 자리)에 머물러요. 위로 장면 4가지, 계산할 때마다 바뀌어요(variant).
+    // 회복선이 높아지는 오른쪽 바닥이라 선·기준선·글자와 겹치지 않아요. 말은 개미 왼쪽 바닥 높이에 둬요.
+    const G = BOT - 2, [ax, ay] = [228, G], [bx, by] = [262, G];
+    const say = (t, begin, size = 14) => word(ax - 20, ay - 22, t, begin, { color: GREY, size, anchor: 'end' });
+    const down = m === 'down', fSad = down ? 'sad' : 'worry';
+    const skyY = ay - 76; // 머리 위 소품 높이
+    const rainy = () => {
+      const cloud = `<g transform="translate(${ax + 18} ${skyY}) scale(.6) translate(${-(ax + 18)} ${-skyY})">${rain(ax + 18, skyY, down)}</g>`;
+      return down
+        ? cloud + ant(ax, ay, { pose: 'umbrella', face: 'worry', s: S }) + ant(bx - 6, by, { pose: 'sit', face: 'sad', s: S }) + heart(bx + 26, ay - 50, 3.6)
+        : cloud + ant(ax, ay, { pose: 'slump', face: 'worry', s: S }) + ant(bx, by, { pose: 'pat', face: 'worry', s: S * 0.92, flip: true, delay: 0.3 })
+          + say('끙…', 1.5);
+    };
+    // 담요와 차: 담요 두른 개미 옆에 다른 개미가 따뜻한 차를 놓아 줘요
+    const blanket = () => {
+      const quilt = `<g transform="translate(${ax.toFixed(1)} ${ay.toFixed(1)}) scale(${S})"><g opacity="0">${hidden(1.4)}
+        <path d="M-25 -34 Q0 -42 25 -34 L31 0 H-31 Z" fill="#FFD9A8" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M-27 -22 H28 M-29 -11 H30" stroke="#F5B97A" stroke-width="3" stroke-dasharray="5 4"/></g></g>`;
+      return ant(ax, ay, { pose: 'sit', face: fSad, s: S }) + quilt
+        + ant(bx + 8, by, { pose: 'pat', face: 'worry', s: S * 0.92, flip: true, delay: 0.4 })
+        + `<g opacity="0">${hidden(2)}${tea(ax + 14, ay - 11)}</g>` + say(down ? '호—' : '따뜻하게…', 2.2);
+    };
+    // 달밤: 나란히 앉아 초승달과 반짝이는 별을 봐요
+    const night = () => {
+      const star = (x, y, d) => `<path d="M${x} ${y - 4} L${x + 1.2} ${y - 1.2} L${x + 4} ${y} L${x + 1.2} ${y + 1.2} L${x} ${y + 4} L${x - 1.2} ${y + 1.2} L${x - 4} ${y} L${x - 1.2} ${y - 1.2}Z" fill="#FFC531" opacity="0">
+        <animate attributeName="opacity" values="0;1;.3;1" keyTimes="0;.2;.6;1" dur="2.2s" begin="${d}s" repeatCount="indefinite"/></path>`;
+      return `<g opacity="0"><animate attributeName="opacity" values="0;1" dur="1s" begin="1.2s" fill="freeze"/>
+          <path transform="translate(${bx + 26} ${skyY + 8})" d="M0 -11 A11 11 0 1 0 0 11 A14 14 0 0 1 0 -11Z" fill="#FFC531"/></g>`
+        + star(ax - 12, skyY + 14, 1.6) + star(ax + 12, skyY + 6, 2.1) + star(bx + 2, skyY + 18, 2.5) + star(ax - 36, skyY + 28, 1.9)
+        + ant(ax, ay, { pose: 'sit', face: fSad, s: S }) + ant(bx + 4, by, { pose: 'sit', face: 'worry', s: S * 0.94, delay: 0.5 })
+        + say(down ? '내일은 괜찮을 거야' : '오늘은 쉬자', 2.4, 13);
+    };
+    // 꼬옥 안아 주기: 어깨를 감싸 안고, 작은 하트가 둥실둥실 올라가요
+    const hug = () => {
+      const floatHeart = (x, d) => `<g transform="translate(${x} ${ay - 40})" opacity="0">
+        <animate attributeName="opacity" values="0;.9;0" dur="2.4s" begin="${d}s" repeatCount="indefinite"/>
+        <g><animateTransform attributeName="transform" type="translate" values="0 0;-3 -26" dur="2.4s" begin="${d}s" repeatCount="indefinite"/>
+        <path d="M0 3 C-7 -2 -6 -9 -1.5 -8 C0 -8 0 -6.5 0 -6 C0 -6.5 0 -8 1.5 -8 C6 -9 7 -2 0 3Z" fill="${RED}"/></g></g>`;
+      return ant(ax + 4, ay, { pose: 'slump', face: fSad, s: S }) + ant(ax + 22, ay - 1, { pose: 'pat', face: 'worry', s: S * 0.95, flip: true, delay: 0.2 })
+        + floatHeart(ax + 14, 1.8) + floatHeart(ax + 30, 2.6) + floatHeart(ax - 2, 3.4)
+        + say('토닥토닥', 1.9);
+    };
+    fig = [rainy, blanket, night, hug][((variant % 4) + 4) % 4]();
   }
 
   return `<svg viewBox="0 0 320 ${g}" font-family="Jua, sans-serif" role="img" aria-label="${recovered ? `매수가 ${fmt(buy)}보다 지금 가격 ${fmt(cur)}이 높아요` : `매수가 ${fmt(buy)}에서 ${fmt(cur)}로 ${pct(loss)}% 떨어졌고, 본주가 ${pct(need)}% ${verb} 본전이에요`}">
