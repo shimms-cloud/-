@@ -15,9 +15,12 @@ export function mood(loss) {
 
 // 얼굴: 흰 눈 위에 눈꺼풀(몸 색) 각도로 표정을 만들어요. happy 웃는 눈 · fight 결연 · worry 걱정·땀 · sad 처진 눈·눈물
 function face(f, b) {
-  const eye = (x, lid, dy = 0) => `<ellipse cx="${x}" cy="-61" rx="5" ry="6" fill="#fff"/>
+  const blink = (x, inner) => `<g transform="translate(${x} -61)"><g>
+      <animateTransform attributeName="transform" type="scale" values="1 1;1 1;1 .1;1 1" keyTimes="0;.93;.965;1" dur="${(3 + (b % 1) * 1.4).toFixed(2)}s" begin="${b}s" repeatCount="indefinite"/>
+      <g transform="translate(${-x} 61)">${inner}</g></g></g>`;
+  const eye = (x, lid, dy = 0) => blink(x, `<ellipse cx="${x}" cy="-61" rx="5" ry="6" fill="#fff"/>
     <circle cx="${x + (x < 0 ? 0.8 : -0.8)}" cy="${-60 + dy}" r="3" fill="${INK}"/><circle cx="${x + (x < 0 ? 1.8 : 0.2)}" cy="${-61.5 + dy}" r="1.1" fill="#fff"/>
-    ${lid ? `<path d="${lid}" fill="${ANT}"/>` : ''}`;
+    ${lid ? `<path d="${lid}" fill="${ANT}"/>` : ''}`);
   // 눈꺼풀: 안쪽(in)이나 바깥쪽(out)이 내려와 눈을 덮어요
   const lid = (x, side) => {
     const o = x < 0 ? -1 : 1, yIn = side === 'in' ? -62 : -67, yOut = side === 'in' ? -67 : -62.5;
@@ -79,7 +82,9 @@ function ant(x, y, { pose = 'cheer', face: f = 'happy', delay = 0, s = 1, flip =
       : pose === 'push'
         ? `<animateTransform attributeName="transform" type="translate" values="0 0;3 -1;0 0" dur="${speed}s" begin="${b}s" repeatCount="indefinite"/>`
         : pose === 'lift' ? sway(2.5, speed * 2) : sway(pose === 'sit' ? 1.5 : 2, pose === 'sit' ? 3.2 : 2.6);
-  const squash = pose === 'cheer'
+  const squash = pose === 'lift'
+    ? `<animateTransform attributeName="transform" type="scale" values="1 1;1.07 .88;.97 1.04;1 1" keyTimes="0;.45;.8;1" dur=".5s" begin="${(t0 - 0.35).toFixed(2)}s" fill="freeze" calcMode="spline" keySplines=".4 0 .6 1;.2 .8 .3 1;.4 0 .6 1"/>`
+    : pose === 'cheer'
     ? `<animateTransform attributeName="transform" type="scale" values="1.08 .9;.95 1.07;1 1;1.08 .9" keyTimes="0;.3;.8;1" dur="${speed}s" begin="${b}s" repeatCount="indefinite"/>`
     : '';
   const lean = pose === 'push' ? 16 : 0;
@@ -154,7 +159,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
   const recovered = cur >= buy;
   const m = recovered ? 'happy' : mood(loss);
   const sad = m === 'gloomy' || m === 'down';
-  const X0 = 16, XM = 78, X1 = 296, TOP = 92, BOT = 236, g = BOT + 66;
+  const X0 = 16, XM = 78, X1 = 296, TOP = 100, BOT = 244, g = BOT + 66;
   // 세로축은 매수가~지금 가격 범위에 맞춰요: 손실이 작아도 골이 차트 높이를 채워요. 아래 48은 선 밑 개미 자리예요.
   const hiP = Math.max(buy, cur), loP = Math.min(buy, cur), span = hiP - loP || hiP * 0.05;
   const yOf = (pr) => TOP + 4 + ((hiP - pr) / span) * (BOT - 48 - TOP - 4);
@@ -224,7 +229,10 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
 
   return `<svg viewBox="0 0 320 ${g}" font-family="Jua, sans-serif" role="img" aria-label="${recovered ? `매수가 ${fmt(buy)}보다 지금 가격 ${fmt(cur)}이 높아요` : `매수가 ${fmt(buy)}에서 ${fmt(cur)}로 ${pct(loss)}% 떨어졌고, 본주가 ${pct(need)}% ${verb} 본전이에요`}">
   ${sad ? `<rect width="320" height="${g}" rx="16" fill="${m === 'down' ? '#E5E8EB' : '#F2F4F6'}" opacity="0"><animate attributeName="opacity" values="0;1" dur="1s" begin="1s" fill="freeze"/></rect>` : ''}
-  ${recovered ? '' : `<g opacity="0">${hidden(1.1 + recDur * 0.5)}<text x="${X0}" y="28" font-size="17" fill="#333D4B">본주가 <tspan fill="${needColor}">${pct(need)}%</tspan> ${verb} 본전</text></g>`}
+  ${recovered ? '' : `<g>
+    <rect x="${X0}" y="6" width="${up ? 196 : 186}" height="22" rx="11" fill="${up ? '#FFEEEE' : '#E8F3FF'}"/>
+    <text x="${X0 + 10}" y="21.5" font-size="12" fill="${needColor}">${up ? '레버리지 · 본주가 ▲ 올라야 내 ETF가 올라요' : '인버스 · 본주가 ▼ 내려야 내 ETF가 올라요'}</text></g>
+  <g opacity="0">${hidden(1.1 + recDur * 0.5)}<text x="${X0}" y="54" font-size="18" fill="#333D4B">본주가 <tspan fill="${needColor}">${up ? '▲' : '▼'} ${pct(need)}%</tspan> ${verb} 본전</text></g>`}
   <g>
     <animateTransform attributeName="transform" type="translate" values="0 0;-4 2;4 -2;-2 1;0 0" dur=".32s" begin=".7s" fill="freeze"/>
     <path d="M${X0} ${yb.toFixed(1)} H${X1}" stroke="#C9CED6" stroke-width="1.5" stroke-dasharray="4 4"/>
@@ -248,7 +256,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     ${tickMark}
     <g font-size="10" fill="#8B95A1" opacity="0">${hidden(1.1)}
       <path d="M${XM} ${BOT + 24} H${X1}" stroke="#E5E8EB" stroke-width="1.5"/>
-      ${[0, 0.5, 1].map((t) => `<path d="M${(XM + t * (X1 - XM)).toFixed(1)} ${BOT + 21} v6" stroke="#C9CED6" stroke-width="1.5"/><text x="${(XM + t * (X1 - XM)).toFixed(1)}" y="${BOT + 38}" text-anchor="${t === 1 ? 'end' : t ? 'middle' : 'start'}">${t ? `${pct(need * t)}% ${up ? '↑' : '↓'}` : '본주 움직임'}</text>`).join('')}
+      ${[0, 0.5, 1].map((t) => `<path d="M${(XM + t * (X1 - XM)).toFixed(1)} ${BOT + 21} v6" stroke="#C9CED6" stroke-width="1.5"/><text x="${(XM + t * (X1 - XM)).toFixed(1)}" y="${BOT + 38}" text-anchor="${t === 1 ? 'end' : t ? 'middle' : 'start'}">${t ? `<tspan fill="${needColor}">${up ? '▲' : '▼'}</tspan> ${pct(need * t)}%` : '본주 움직임'}</text>`).join('')}
     </g>`}
     <g transform="translate(${X1} ${yb.toFixed(1)})"><g transform="scale(0)">${pop(flagAt)}
       <path d="M0 4 V-36" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/><circle cy="-37" r="2.5" fill="${INK}"/>

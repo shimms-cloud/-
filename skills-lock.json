@@ -22,6 +22,13 @@
       "source": "iart-ai/data-animation-skills",
       "sourceType": "github"
     },
+    "design-motion-principles": {
+      "commit": "4a9ca879f24a361f4dca4174fe2da0f67b5ddee3",
+      "computedHash": "afbcdb7fd0afa5cd5aaa43e4766e7326067f2ee45901e35aef912243259d0735",
+      "skillPath": "skills/design-motion-principles/SKILL.md",
+      "source": "kylezantos/design-motion-principles",
+      "sourceType": "github"
+    },
     "emil-design-eng": {
       "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
       "computedHash": "04a0079d8c7ffa2223872da7ec4422608ceefa5e07b714355ed9b7000c028b3d",
@@ -51,11 +58,25 @@
       "source": "emilkowalski/skills",
       "sourceType": "github"
     },
+    "motion-design": {
+      "commit": "d77a9fc8cb371cab1ba5420df5bfd232cd14c9bb",
+      "computedHash": "be5bc38a720ec04b0c78ebf33b30e2bc8fde2d0cb3c5d4f37d383059d341802f",
+      "skillPath": "skills/motion-design/SKILL.md",
+      "source": "lottiefiles/motion-design-skill",
+      "sourceType": "github"
+    },
     "svg-animation": {
       "commit": "4aeef54b92e68befcc13c78474921daffb879e81",
       "computedHash": "9736fbea4d7625967c451269bdd3e73ed42ef055bdef165e1d4de6a9fc4d2f94",
       "skillPath": "skills/svg-animation/SKILL.md",
       "source": "iart-ai/web-animation-skills",
+      "sourceType": "github"
+    },
+    "svg-character-animation": {
+      "commit": "4daa0566053be270ee6109dee0b0c940bcce7301",
+      "computedHash": "f97194f882d070bb45b0f75730944ed166a885c143883d595e433da81f1ccf69",
+      "skillPath": ".agents/skills/svg-character-animation/SKILL.md",
+      "source": "openmontageinc/openmontage",
       "sourceType": "github"
     },
     "web-design-guidelines": {

@@ -121,7 +121,7 @@ export function App() {
       const up = calc.L > 0;
       big = (
         <>
-          본주가 <span style={{ color: up ? UP : DOWN }}>{`${up ? '+' : '−'}${pct(r.under)}%`}</span> {up ? '오르면' : '내리면'} 본전이에요
+          본주가 <span style={{ color: up ? UP : DOWN }}>{`${up ? '▲' : '▼'} ${pct(r.under)}%`}</span> {up ? '오르면' : '내리면'} 본전이에요
         </>
       );
       say = COMFORT[comfort][0];
@@ -257,6 +257,21 @@ export function App() {
           <Text typography="t7" color={colors.grey600}>
             {calc.name}
           </Text>
+          {/* 인버스와 레버리지가 헷갈리지 않게, 본주가 어느 쪽으로 가야 하는지 색·삼각형으로 먼저 보여 줘요 */}
+          <span
+            style={{
+              display: 'inline-block',
+              marginTop: 6,
+              padding: '3px 10px',
+              borderRadius: 999,
+              fontSize: 13,
+              fontWeight: 600,
+              color: calc.L > 0 ? UP : DOWN,
+              background: calc.L > 0 ? colors.red50 : colors.blue50,
+            }}
+          >
+            {calc.L > 0 ? '레버리지 · 본주가 ▲ 올라야 내 ETF가 올라요' : '인버스 · 본주가 ▼ 내려야 내 ETF가 올라요'}
+          </span>
           <Text typography="t3" fontWeight="bold" color={colors.grey900} style={{ marginTop: 4, ...NUM }}>
             {big}
           </Text>
