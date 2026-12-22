@@ -240,7 +240,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     <polyline points="${dropPts}" fill="none" stroke="${recovered ? RED : BLUE}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1">
       <animate attributeName="stroke-dashoffset" values="1;0" dur=".7s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".55 0 .9 .4"/></polyline>
     <circle cx="${XM}" cy="${yc.toFixed(1)}" r="5" fill="${recovered ? RED : BLUE}" stroke="#fff" stroke-width="2" opacity="0">${hidden(0.68)}</circle>
-    ${recovered ? '' : `
+    ${recovered ? word(XM + 10, yc + 4, `지금 ${fmt(cur)} · +${pct(cur / buy - 1)}%`, 0.7, { color: RED, size: 13, anchor: 'start' }) : `
     <circle cx="${XM}" cy="${yc.toFixed(1)}" r="5" fill="none" stroke="${BLUE}" stroke-width="2" opacity="0">
       <animate attributeName="r" values="5;20" dur=".6s" begin=".7s" ${EASE_OUT} keyTimes="0;1"/>
       <animate attributeName="opacity" values=".7;0" dur=".6s" begin=".7s"/></circle>

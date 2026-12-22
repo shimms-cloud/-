@@ -49,6 +49,9 @@ const loadRecent = (): Calc[] => {
 const pct = (x: number, d = 1) => (Math.abs(x) * 100).toFixed(d);
 const signed = (x: number) => `${x >= 0 ? '+' : '−'}${pct(x, 2)}%`;
 const num = (s: string) => Number(s.replace(/,/g, ''));
+// 비어 있으면 아직 입력 전이라 오류가 아니에요
+const badPrice = (s: string) => s.trim() !== '' && !(num(s) > 0);
+const badPct = (s: string) => s.trim() !== '' && !Number.isFinite(num(s));
 
 export function App() {
   const [q, setQ] = useState('');
@@ -69,7 +72,7 @@ export function App() {
   useEffect(() => {
     if (!sheet) return;
     try {
-      return graniteEvent.addEventListener('backEvent', { onEvent: () => setSheet(false) });
+      return graniteEvent.addEventListener('backEvent', { onEvent: closeSheet });
     } catch {
       return undefined; // 토스 앱 밖(로컬 브라우저)에서는 이벤트가 없어요
     }
@@ -82,6 +85,12 @@ export function App() {
     el.pauseAnimations();
     el.setCurrentTime(3);
   }, [sheet, runs]);
+
+  // 시트를 닫으면(버튼·바깥 누르기·뒤로가기 모두) 화면 아래에 생긴 결과 카드로 내려가요
+  const closeSheet = () => {
+    setSheet(false);
+    setTimeout(() => resultRef.current?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 200);
+  };
 
   const onName = (v: string) => {
     setQ(v);
@@ -102,7 +111,7 @@ export function App() {
   };
 
   const form: Calc = { name: q.trim() || '직접 입력', L: Number(L), buy: num(buy), cur: num(cur), ...(today.trim() && { today: num(today) / 100 }) };
-  const valid = !!L && form.buy > 0 && form.cur > 0;
+  const valid = !!L && form.buy > 0 && form.cur > 0 && !badPct(today);
   const hits = showHits ? searchEtfs(q) : [];
 
   const r = calc && recovery(calc.buy, calc.cur, calc.L);
@@ -198,6 +207,8 @@ export function App() {
           placeholder="예: 50"
           inputMode="decimal"
           autoComplete="off"
+          hasError={badPrice(buy)}
+          help={badPrice(buy) ? '0보다 큰 숫자만 넣어 주세요.' : undefined}
           value={buy}
           onChange={(e) => setBuy(e.target.value)}
         />
@@ -208,7 +219,8 @@ export function App() {
           placeholder="예: 25"
           inputMode="decimal"
           autoComplete="off"
-          help="증권 앱에서 지금 가격을 확인해 넣어 주세요."
+          hasError={badPrice(cur)}
+          help={badPrice(cur) ? '0보다 큰 숫자만 넣어 주세요.' : '증권 앱에서 지금 가격을 확인해 넣어 주세요.'}
           value={cur}
           onChange={(e) => setCur(e.target.value)}
         />
@@ -220,7 +232,8 @@ export function App() {
           inputMode="decimal"
           suffix="%"
           autoComplete="off"
-          help="넣으면 오늘처럼 몇 번 더 오르면 본전인지 알려 드려요."
+          hasError={badPct(today)}
+          help={badPct(today) ? '숫자만 넣어 주세요. 예: 3.2' : '넣으면 오늘처럼 몇 번 더 오르면 본전인지 알려 드려요.'}
           value={today}
           onChange={(e) => setToday(e.target.value)}
         />
@@ -233,7 +246,7 @@ export function App() {
             {recent.map((p) => (
               <Button
                 key={`${p.name}${p.buy}${p.cur}`}
-                size="small"
+                size="medium"
                 variant="weak"
                 color="dark"
                 onClick={() => {
@@ -311,7 +324,7 @@ export function App() {
             {/* 아이폰 숫자 키패드엔 '−'가 없어서, 인버스용 음수는 버튼으로도 넣을 수 있게 해요 */}
             <div style={{ display: 'flex', gap: 8, margin: '4px 0 12px' }}>
               {['-10', '-5', '5', '10'].map((v) => (
-                <Button key={v} size="small" variant="weak" color={v === move ? 'primary' : 'dark'} onClick={() => setMove(v)}>
+                <Button key={v} size="medium" variant="weak" color={v === move ? 'primary' : 'dark'} onClick={() => setMove(v)}>
                   {`${Number(v) > 0 ? '+' : '−'}${Math.abs(Number(v))}%`}
                 </Button>
               ))}
@@ -350,15 +363,10 @@ export function App() {
 
       <BottomSheet
         open={sheet}
-        onClose={() => setSheet(false)}
+        onClose={closeSheet}
         header={<BottomSheet.Header>{say}</BottomSheet.Header>}
         cta={
-          <BottomSheet.CTA
-            onClick={() => {
-              setSheet(false);
-              setTimeout(() => resultRef.current?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 200);
-            }}
-          >
+          <BottomSheet.CTA onClick={closeSheet}>
             자세히 볼게요
           </BottomSheet.CTA>
         }
@@ -367,11 +375,16 @@ export function App() {
           <Text typography="t6" color={colors.grey700}>
             {sub}
           </Text>
+          {todayLine && (
+            <Text typography="t6" fontWeight="bold" color={n ? UP : colors.grey800} style={{ marginTop: 6, ...NUM }}>
+              {todayLine}
+            </Text>
+          )}
           <div key={runs} ref={sceneRef} style={{ marginTop: 12 }} dangerouslySetInnerHTML={{ __html: svg }} />
-          {/* 본전 문장은 장면 맨 위에 이미 있어서, 아래에는 오늘 등락 문구만 둬요(이미 본전이면 그 문장을 보여 줘요) */}
-          {(todayLine || 'recovered' in (r || {})) && (
-            <Text typography="t5" fontWeight="bold" color={n ? UP : colors.grey800} style={{ marginTop: 8, ...NUM }}>
-              {todayLine || big}
+          {/* 본전 문장은 장면 맨 위에 이미 있어요. 이미 본전이면 장면에 문장이 없어서 아래에 보여 줘요 */}
+          {r && 'recovered' in r && (
+            <Text typography="t5" fontWeight="bold" color={colors.grey800} style={{ marginTop: 8, ...NUM }}>
+              {big}
             </Text>
           )}
         </div>

@@ -65,6 +65,13 @@
       "source": "lottiefiles/motion-design-skill",
       "sourceType": "github"
     },
+    "nielsen-usability-heuristics": {
+      "commit": "28a409aedbcc02eb0aed4931d4bee0004fd3560d",
+      "computedHash": "e6f8af65a99f335beaf6ea63f6162211a5733d982c05b2acf0263dee2014e9a3",
+      "skillPath": "skills/nielsen-usability-heuristics/SKILL.md",
+      "source": "dembrandt/dembrandt-skills",
+      "sourceType": "github"
+    },
     "svg-animation": {
       "commit": "4aeef54b92e68befcc13c78474921daffb879e81",
       "computedHash": "9736fbea4d7625967c451269bdd3e73ed42ef055bdef165e1d4de6a9fc4d2f94",
@@ -77,6 +84,19 @@
       "computedHash": "f97194f882d070bb45b0f75730944ed166a885c143883d595e433da81f1ccf69",
       "skillPath": ".agents/skills/svg-character-animation/SKILL.md",
       "source": "openmontageinc/openmontage",
+      "sourceType": "github"
+    },
+    "ux-audit": {
+      "commit": "1260fa7439b36b18dbf16648ccc7fb44783f6c23",
+      "computedHash": "d18def8193c5c9b131bf36970382433a33f40f03773db7546072550929d34e7e",
+      "skillPath": "plugins/dev-tools/skills/ux-audit/SKILL.md",
+      "source": "jezweb/claude-skills",
+      "sourceType": "github"
+    },
+    "vercel-react-best-practices": {
+      "computedHash": "5b2570ca07db182833ba721f0f2c4482370a91a2d4b494050c3388fb8efe6a05",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "source": "vercel-labs/agent-skills",
       "sourceType": "github"
     },
     "web-design-guidelines": {
