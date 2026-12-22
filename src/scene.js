@@ -176,7 +176,24 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
   const recXY = Array.from({ length: 61 }, (_, i) => at(i / 60));
   const rec = recXY.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
   const recPath = 'M' + recXY.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L');
-  const recDur = { happy: 1.6, strain: 2, gloomy: 2.4, down: 2.8 }[m];
+  // 회복선은 '영차' 박자로 한 칸씩 올라가요: N칸, 칸마다 60% 동안 오르고 40% 동안 멈춰요. 우울할수록 느려요.
+  const recDur = { happy: 3.2, strain: 4.2, gloomy: 4.6, down: 5 }[m], N = 5;
+  const stepKT = [0], stepP = [0], stepKS = [];
+  for (let k = 1; k <= N; k++) {
+    stepKT.push((k - 0.4) / N, k / N); stepP.push(k / N, k / N);
+    stepKS.push('0.23 1 0.32 1', '0 0 1 1');
+  }
+  // begin초 동안 시작점에 머물다가 위 박자대로 from→to 를 따라가는 keyPoints/keyTimes
+  const stepped = (from, to, begin, dur) => ({
+    pts: [from, ...stepP.map((q) => +(from + (to - from) * q).toFixed(4))].join(';'),
+    kt: [0, ...stepKT.map((t) => +((begin + t * dur) / (begin + dur)).toFixed(4))].join(';'),
+    ks: ['0 0 1 1', ...stepKS].join(';'),
+  });
+  // 칸마다 멈추는 자리에 찍히는 점(마지막 칸은 깃발이 대신해요)
+  const stepDots = Array.from({ length: N - 1 }, (_, i) => {
+    const [x, y] = at((i + 1) / N);
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" fill="#fff" stroke="${RED}" stroke-width="2" opacity="0">${hidden(1.1 + ((i + 0.6) / N) * recDur)}</circle>`;
+  }).join('');
   const recOpacity = { happy: 1, strain: 0.95, gloomy: 0.6, down: 0.45 }[m];
   const flagAt = recovered ? 0.9 : 1.1 + recDur;
   // 본주가 오를지 내릴지 말로 적어요(“본주 −25%” 같은 부호만으로는 헷갈려요)
@@ -193,8 +210,8 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     : '';
   // 회복선을 따라 움직이는 무리. from→to는 선 길이 비율, 펜 끝과 같은 박자로 움직여요.
   const ride = (inner, from, to, dur, begin = 1.1) => {
-    const k = (begin / (begin + dur)).toFixed(3); // 0초부터 시작점에 서 있다가 begin에 출발해요
-    return `<g><animateMotion path="${recPath}" keyPoints="${from};${from};${to}" keyTimes="0;${k};1" dur="${begin + dur}s" fill="freeze" calcMode="spline" keySplines="0 0 1 1;0.23 1 0.32 1"/>${inner}</g>`;
+    const { pts, kt, ks } = stepped(from, to, begin, dur); // 0초부터 시작점에 서 있다가 begin부터 선과 같은 박자로 한 칸씩 올라가요
+    return `<g><animateMotion path="${recPath}" keyPoints="${pts}" keyTimes="${kt}" dur="${begin + dur}s" fill="freeze" calcMode="spline" keySplines="${ks}"/>${inner}</g>`;
   };
 
   // 개미는 그림이 기준선·글자와 겹치지 않게 늘 회복선 아래에 있어요.
@@ -208,7 +225,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     const happy = m === 'happy';
     const boost = happy && cheer >= 2 ? `<g transform="translate(-16 ${H - 4}) rotate(-60)">${flame(0, 0, 1.15, 0.55)}</g>` : '';
     const say = happy ? (cheer > 0 ? '영차!' : '') : '영차…';
-    let [lead, tail, dur] = happy ? [0.7, 0.58, recDur] : [0.42, 0.32, recDur * 1.8];
+    let [lead, tail, dur] = happy ? [0.7, 0.58, recDur] : [0.42, 0.32, recDur];
     // 본주 10% 점 바로 밑에서 멈추면 점과 머리가 겹쳐요: 점보다 조금 앞에서 멈춰요
     if (Math.abs(need) > 0.15 && tickT > 0.28 && tickT < lead + 0.1) [lead, tail] = [tickT - 0.1, tickT - 0.21];
     const opt = (f, d, sc = S, pose = 'lift') => ({ pose, face: f, s: sc, delay: d, speed: happy ? 0.5 : 0.8 });
@@ -277,7 +294,8 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     <g opacity="${recOpacity}">
       <polyline points="${rec}" fill="none" stroke="${RED}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0"><animate attributeName="opacity" values="0;.12" dur=".6s" begin="${1.1 + recDur / 2}s" fill="freeze"/></polyline>
       <polyline points="${rec}" fill="none" stroke="${RED}" stroke-width="${sad ? 2.5 : 3.5}" stroke-linecap="round" stroke-linejoin="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1">
-        <animate attributeName="stroke-dashoffset" values="1;0" dur="${recDur}s" begin="1.1s" fill="freeze" ${EASE_OUT} keyTimes="0;1"/></polyline>
+        <animate attributeName="stroke-dashoffset" values="${stepP.map((q) => 1 - q).join(';')}" keyTimes="${stepKT.join(';')}" dur="${recDur}s" begin="1.1s" fill="freeze" calcMode="spline" keySplines="${stepKS.join(';')}"/></polyline>
+      ${stepDots}
     </g>
     ${tickMark}
     <g font-size="10" fill="#8B95A1" opacity="0">${hidden(1.1)}

@@ -84,7 +84,7 @@ export function App() {
     const el = sceneRef.current?.querySelector('svg');
     if (!sheet || !el || !matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     el.pauseAnimations();
-    el.setCurrentTime(3);
+    el.setCurrentTime(8); // 한 칸씩 오르는 연출이 6초쯤 끝나요
   }, [sheet, runs]);
 
   // 시트를 닫으면(버튼·바깥 누르기·뒤로가기 모두) 화면 아래에 생긴 결과 카드로 내려가요
