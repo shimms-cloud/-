@@ -10,7 +10,7 @@ import glob, os, re, sys, tempfile
 from concurrent.futures import ProcessPoolExecutor
 
 RULES = {k: re.compile(v, re.I | re.M) for k, v in {
-    'auto-run': r'"(SessionStart|SubagentStart|UserPromptSubmit|PreToolUse|PostToolUse|Stop)"\s*:|"(pre|post)install"\s*:|"mcpServers"\s*:|(^|[^`])!`[^`\n]+`',
+    'auto-run': r'"(hooks|mcpServers|lspServers|modules)"\s*:|^hooks:|"(Session(Start|End)|Subagent(Start|Stop)|UserPromptSubmit|(Pre|Post)ToolUse|(Pre|Post)Compact|Notification|Stop)"\s*:\s*\[|^\s*(Session(Start|End)|Subagent(Start|Stop)|UserPromptSubmit|(Pre|Post)ToolUse|(Pre|Post)Compact|Notification|Stop):\s*$|"(pre|post)?install"\s*:|"prepare"\s*:|(^|[^`])!`[^`\n]+`',
     'pipe-to-shell': r'(curl|wget|iwr|Invoke-WebRequest)[^\n|]{0,200}\|\s*(sudo\s+)?(ba|z|da)?sh\b|(ba|z)sh\s+(-c\s+)?["\']?[<$]\(\s*(curl|wget)|\biex\b',
     'decode-exec': r'base64\s+(-d|--decode|-D)[^\n]{0,80}\|\s*(ba|z)?sh|eval\s*\(\s*(atob|Buffer\.from|base64|compile|requests)|exec\s*\(\s*(base64|zlib|codecs|requests|urllib|__import__)|marshal\.loads|exec\(compile',
     'reverse-shell': r'/dev/tcp/|\bnc\s+(-\w*e\b|-\w+\s+-e)|\bncat\b[^\n]*\s-e|bash\s+-i\s+[>&]|pty\.spawn',
@@ -67,6 +67,8 @@ def self_test():
         'hidden-text': 'hi\U000e0041', 'long-blob': 'A' * 400,
     }
     assert bad.keys() == RULES.keys()
+    for text in ('---\nhooks:\n  Stop:\n', '{"hooks": "./h.json"}', '{\n "SessionEnd": [', '{"postinstall": "x"}', 'a !`id` b'):
+        assert RULES['auto-run'].search(text), text
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, 'a.md')
         for k, text in {**bad, None: 'toast.show("저장") http://127.0.0.1:3000 "defaultMode" 👍️'}.items():
