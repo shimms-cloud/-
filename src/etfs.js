@@ -1,4 +1,5 @@
 // shortcut: 이름·배수만 직접 정리한 목록이에요(가격 없음). 상장·폐지가 생기면 손으로 고쳐야 해요. 시세 계약이 되면 API로 바꿔요.
+// 배수는 2026-12-22에 운용사·ETF 정보 사이트 검색 결과로 확인했어요. 확인 못 한 종목은 넣지 않았어요.
 // [티커, 이름, 배수] — 배수가 음수면 인버스
 export const ETFS = [
   ['TQQQ', 'ProShares UltraPro QQQ', 3], ['SQQQ', 'ProShares UltraPro Short QQQ', -3],
@@ -17,15 +18,65 @@ export const ETFS = [
   ['TMF', 'Direxion Daily 20+ Year Treasury Bull 3X', 3], ['TMV', 'Direxion Daily 20+ Year Treasury Bear 3X', -3],
   ['TSLL', 'Direxion Daily TSLA Bull 2X', 2], ['NVDL', 'GraniteShares 2x Long NVDA Daily', 2],
   ['BITX', '2x Bitcoin Strategy ETF', 2],
+  ['NVDU', 'Direxion Daily NVDA Bull 2X', 2], ['AAPU', 'Direxion Daily AAPL Bull 2X', 2],
+  ['MSFU', 'Direxion Daily MSFT Bull 2X', 2], ['AMZU', 'Direxion Daily AMZN Bull 2X', 2],
+  ['GGLL', 'Direxion Daily GOOGL Bull 2X', 2], ['METU', 'Direxion Daily META Bull 2X', 2],
+  ['PLTU', 'Direxion Daily PLTR Bull 2X', 2], ['MUU', 'Direxion Daily MU Bull 2X', 2],
+  ['AVL', 'Direxion Daily AVGO Bull 2X', 2], ['TSMX', 'Direxion Daily TSM Bull 2X', 2],
+  ['ERX', 'Direxion Daily Energy Bull 2X', 2], ['NUGT', 'Direxion Daily Gold Miners Bull 2X', 2],
+  ['JNUG', 'Direxion Daily Junior Gold Miners Bull 2X', 2], ['GUSH', 'Direxion Daily S&P Oil & Gas Bull 2X', 2],
+  ['CWEB', 'Direxion Daily CSI China Internet Bull 2X', 2], ['NVDX', 'T-REX 2X Long NVIDIA Daily', 2],
+  ['TSLT', 'T-REX 2X Long Tesla Daily', 2], ['MSTU', 'T-REX 2X Long MSTR Daily', 2],
+  ['TSLR', 'GraniteShares 2x Long TSLA Daily', 2], ['FBL', 'GraniteShares 2x Long META Daily', 2],
+  ['AMDL', 'GraniteShares 2x Long AMD Daily', 2], ['CONL', 'GraniteShares 2x Long COIN Daily', 2],
+  ['PTIR', 'GraniteShares 2x Long PLTR Daily', 2], ['BABX', 'GraniteShares 2x Long BABA Daily', 2],
+  ['MSTX', 'Defiance Daily Target 2X Long MSTR', 2], ['SMCX', 'Defiance Daily Target 2X Long SMCI', 2],
+  ['IONX', 'Defiance Daily Target 2X Long IONQ', 2], ['AVGX', 'Defiance Daily Target 2X Long AVGO', 2],
+  ['ETHU', '2x Ether ETF', 2], ['BITU', 'ProShares Ultra Bitcoin', 2],
+  ['UCO', 'ProShares Ultra Crude Oil', 2], ['BOIL', 'ProShares Ultra Natural Gas', 2],
+  ['AGQ', 'ProShares Ultra Silver', 2], ['UGL', 'ProShares Ultra Gold', 2],
+  ['UWM', 'ProShares Ultra Russell2000', 2], ['ROM', 'ProShares Ultra Technology', 2],
+  ['DDM', 'ProShares Ultra Dow30', 2], ['UBT', 'ProShares Ultra 20+ Year Treasury', 2],
+  ['NVD', 'GraniteShares 2x Short NVDA Daily', -2], ['NVDQ', 'T-REX 2X Inverse NVIDIA Daily', -2],
+  ['TSLQ', 'Tradr 2X Short TSLA Daily', -2], ['TSLZ', 'T-REX 2X Inverse Tesla Daily', -2],
+  ['MSTZ', 'T-REX 2X Inverse MSTR Daily', -2], ['ERY', 'Direxion Daily Energy Bear 2X', -2],
+  ['DUST', 'Direxion Daily Gold Miners Bear 2X', -2], ['JDST', 'Direxion Daily Junior Gold Miners Bear 2X', -2],
+  ['DRIP', 'Direxion Daily S&P Oil & Gas Bear 2X', -2], ['SBIT', 'ProShares UltraShort Bitcoin', -2],
+  ['SCO', 'ProShares UltraShort Crude Oil', -2], ['KOLD', 'ProShares UltraShort Natural Gas', -2],
+  ['ZSL', 'ProShares UltraShort Silver', -2], ['GLL', 'ProShares UltraShort Gold', -2],
+  ['TWM', 'ProShares UltraShort Russell2000', -2], ['DXD', 'ProShares UltraShort Dow30', -2],
+  ['TBT', 'ProShares UltraShort 20+ Year Treasury', -2], ['NVDD', 'Direxion Daily NVDA Bear 1X', -1],
+  ['TSLS', 'Direxion Daily TSLA Bear 1X', -1], ['AAPD', 'Direxion Daily AAPL Bear 1X', -1],
+  ['MSFD', 'Direxion Daily MSFT Bear 1X', -1], ['AMZD', 'Direxion Daily AMZN Bear 1X', -1],
+  ['GGLS', 'Direxion Daily GOOGL Bear 1X', -1], ['METD', 'Direxion Daily META Bear 1X', -1],
+  ['PLTD', 'Direxion Daily PLTR Bear 1X', -1], ['BITI', 'ProShares Short Bitcoin', -1],
+  ['DOG', 'ProShares Short Dow30', -1], ['RWM', 'ProShares Short Russell2000', -1],
+  ['TBF', 'ProShares Short 20+ Year Treasury', -1], ['DPST', 'Direxion Daily Regional Banks Bull 3X', 3],
+  ['NAIL', 'Direxion Daily Homebuilders Bull 3X', 3], ['CURE', 'Direxion Daily Healthcare Bull 3X', 3],
+  ['DFEN', 'Direxion Daily Aerospace & Defense Bull 3X', 3], ['WEBL', 'Direxion Daily Dow Jones Internet Bull 3X', 3],
+  ['DRN', 'Direxion Daily Real Estate Bull 3X', 3], ['RETL', 'Direxion Daily Retail Bull 3X', 3],
+  ['UTSL', 'Direxion Daily Utilities Bull 3X', 3], ['HIBL', 'Direxion Daily S&P 500 High Beta Bull 3X', 3],
+  ['EDC', 'Direxion Daily Emerging Markets Bull 3X', 3], ['KORU', 'Direxion Daily MSCI South Korea Bull 3X', 3],
+  ['TYD', 'Direxion Daily 7-10 Year Treasury Bull 3X', 3], ['WEBS', 'Direxion Daily Dow Jones Internet Bear 3X', -3],
+  ['DRV', 'Direxion Daily Real Estate Bear 3X', -3], ['TYO', 'Direxion Daily 7-10 Year Treasury Bear 3X', -3],
+  ['URTY', 'ProShares UltraPro Russell2000', 3], ['SRTY', 'ProShares UltraPro Short Russell2000', -3],
   ['122630', 'KODEX 레버리지', 2], ['114800', 'KODEX 인버스', -1], ['252670', 'KODEX 200선물인버스2X', -2],
   ['123320', 'TIGER 레버리지', 2], ['123310', 'TIGER 인버스', -1], ['252710', 'TIGER 200선물인버스2X', -2],
   ['233740', 'KODEX 코스닥150레버리지', 2], ['251340', 'KODEX 코스닥150선물인버스', -1],
   ['233160', 'TIGER 코스닥150레버리지', 2],
-  ['', 'KODEX 미국나스닥100레버리지(합성 H)', 2], ['', 'TIGER 미국나스닥100레버리지(합성)', 2],
+  // 2026-05-27 상장한 단일종목 상품 포함. TIGER 단일종목은 자료마다 코드가 달라서 비워 뒀어요
+  ['409820', 'KODEX 미국나스닥100레버리지(합성 H)', 2], ['418660', 'TIGER 미국나스닥100레버리지(합성)', 2],
+  ['423920', 'TIGER 미국필라델피아반도체레버리지(합성)', 2], ['0193W0', 'KODEX 삼성전자단일종목레버리지', 2],
+  ['0193T0', 'KODEX SK하이닉스단일종목레버리지', 2], ['', 'TIGER 삼성전자단일종목레버리지', 2],
+  ['', 'TIGER SK하이닉스단일종목레버리지', 2], ['0194N0', 'KIWOOM 삼성전자선물단일종목레버리지', 2],
+  ['0194R0', 'KIWOOM SK하이닉스선물단일종목레버리지', 2], ['0193L0', 'PLUS 삼성전자선물단일종목인버스2X', -2],
+  ['0197X0', 'SOL SK하이닉스선물단일종목인버스2X', -2],
 ].map(([ticker, name, L]) => ({ ticker: String(ticker), name: String(name), L: Number(L) }));
 
 // 투자자들이 부르는 별명 → 검색어
-const ALIAS = { 곱버스: '200선물인버스2x', 티큐: 'tqqq', 속슬: 'soxl', 속스: 'soxs' };
+const ALIAS = { 곱버스: '200선물인버스2x', 티큐: 'tqqq', 속슬: 'soxl', 속스: 'soxs',
+  엔비디아: 'nvd', 테슬라: 'tsl', 애플: 'aap', 마이크로소프트: 'msf', 아마존: 'amz', 구글: 'ggl', 메타: 'met', 팔란티어: 'pltr',
+  마이크로스트래티지: 'mst', 비트코인: 'bitcoin', 이더리움: 'ethu', 금광: 'goldminers', 은: 'silver', 천연가스: 'naturalgas', 원유: 'crudeoil' };
 const norm = (s) => s.toLowerCase().replace(/\s+/g, '');
 
 export function searchEtfs(q, limit = 6) {
@@ -33,12 +84,14 @@ export function searchEtfs(q, limit = 6) {
   if (!s) return [];
   // 티커가 맞으면 그 종목만 보여요. 이름까지 찾으면 'TQQQ'에 'ShorT QQQ' 인버스가 섞여 나와요.
   const byTicker = ETFS.filter((e) => e.ticker.toLowerCase().startsWith(s));
+  byTicker.sort((a, b) => a.ticker.length - b.ticker.length); // 정확히 같은 티커가 맨 위로
   return (byTicker.length ? byTicker : ETFS.filter((e) => norm(e.ticker + e.name).includes(s))).slice(0, limit);
 }
 
-// 첫 단어가 티커나 별명과 정확히 같으면 그 배수. 아니면 null
+// 첫 단어가 티커나 별명과 정확히 같으면 그 배수. 별명에 걸린 종목들의 배수가 서로 다르면(엔비디아 2배·−2배) 고르지 않고 null
 export function knownLeverage(q) {
   const w = norm(q.trim().split(/\s+/)[0]);
   if (!w) return null;
-  return (ALIAS[w] ? searchEtfs(w)[0] : ETFS.find((e) => e.ticker.toLowerCase() === w))?.L ?? null;
+  const hits = ALIAS[w] ? searchEtfs(w, Infinity) : ETFS.filter((e) => e.ticker.toLowerCase() === w);
+  return hits.length && hits.every((e) => e.L === hits[0].L) ? hits[0].L : null;
 }

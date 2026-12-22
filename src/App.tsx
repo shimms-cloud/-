@@ -14,7 +14,7 @@ import {
 } from '@toss/tds-mobile';
 import { type ComponentProps, memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Banner } from './Banner';
-import { lossAfter, parseLeverage, recovery, scene, timesLike } from './calc.js';
+import { addMore, lossAfter, parseLeverage, recovery, scene, timesLike } from './calc.js';
 import { knownLeverage, searchEtfs } from './etfs.js';
 import { MASCOT, pct, stage } from './scene.js';
 
@@ -47,6 +47,7 @@ const loadRecent = (): Calc[] => {
 };
 
 const signed = (x: number) => `${x >= 0 ? '+' : '−'}${pct(x, 2)}%`;
+const price = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: x >= 10000 ? 0 : 2 });
 const num = (s: string) => Number(s.replace(/,/g, ''));
 // 비어 있으면 아직 입력 전이라 오류가 아니에요
 const badPrice = (s: string) => s.trim() !== '' && !(num(s) > 0);
@@ -300,7 +301,7 @@ const ResultCard = memo(function ResultCard({ calc, view }: { calc: Calc; view: 
   const now = calc.cur / calc.buy - 1;
   return (
     <div style={{ margin: '24px 24px 0', padding: 20, borderRadius: 16, background: colors.grey50 }}>
-      <Text typography="t7" color={colors.grey600}>
+      <Text typography="t7" display="block" color={colors.grey600}>
         {calc.name}
       </Text>
       {/* 인버스와 레버리지가 헷갈리지 않게, 본주가 어느 쪽으로 가야 하는지 색·삼각형으로 먼저 보여 줘요 */}
@@ -369,9 +370,65 @@ const ResultCard = memo(function ResultCard({ calc, view }: { calc: Calc; view: 
           </>
         )}
       </div>
+
+      {r && <AddMore key={calc.name} calc={calc} />}
     </div>
   );
 });
+
+// 물타기 계산. 심사 원칙: 추천·응원 문구 없이, 줄어드는 숫자와 커지는 손실을 같은 크기로 나란히 보여 줘요.
+function AddMore({ calc }: { calc: Calc }) {
+  const [have, setHave] = useState('');
+  const [add, setAdd] = useState('');
+  const m = addMore(calc.buy, calc.cur, calc.L, num(have), num(add));
+  const up = calc.L > 0;
+  const need = (v: number) => `${up ? '▲' : '▼'} ${pct(v)}%`;
+  const rows = m && [
+    ['평단', price(calc.buy), price(m.avg)],
+    ['본전까지 본주가', need(m.before), need(m.after)],
+    [`본주가 10% 더 ${up ? '내리면' : '오르면'} 손실 금액`, price(m.riskBefore), price(m.riskAfter)],
+  ];
+  const field = (label: string, value: string, onText: (v: string) => void) => (
+    <Field
+      label={label}
+      placeholder="예: 10"
+      inputMode="decimal"
+      suffix="주"
+      hasError={badPrice(value)}
+      help={badPrice(value) ? '0보다 큰 숫자만 넣어 주세요.' : undefined}
+      value={value}
+      onText={onText}
+    />
+  );
+  return (
+    <div style={{ marginTop: 28 }}>
+      <Text typography="t5" fontWeight="bold" color={colors.grey900}>
+        지금 가격에 더 사면 평단은?
+      </Text>
+      <div style={{ display: 'flex', margin: '0 -20px' }}>
+        <div style={{ flex: 1, minWidth: 0, marginRight: -14 }}>{field('가진 수량', have, setHave)}</div>
+        <div style={{ flex: 1, minWidth: 0, marginLeft: -14 }}>{field('더 살 수량', add, setAdd)}</div>
+      </div>
+      {rows && (
+        <>
+          {rows.map(([label, a, b]) => (
+            <div key={label} style={{ marginTop: 12 }}>
+              <Text typography="t7" display="block" color={colors.grey600}>
+                {label}
+              </Text>
+              <Text typography="t5" fontWeight="bold" color={colors.grey900} style={NUM}>
+                {`${a} → ${b}`}
+              </Text>
+            </div>
+          ))}
+          <Text typography="t7" color={colors.grey600} style={{ marginTop: 12 }}>
+            더 사면 본전은 가까워지지만, 가격이 더 떨어질 때 잃는 돈도 커져요. 수수료와 세금은 뺀 계산이고, 매수를 권하는 게 아니에요.
+          </Text>
+        </>
+      )}
+    </div>
+  );
+}
 
 const ResultSheet = memo(function ResultSheet({ open, view, runs, onClose }: { open: boolean; view: View; runs: number; onClose: () => void }) {
   const sceneRef = useRef<HTMLDivElement>(null);
@@ -394,6 +451,7 @@ const ResultSheet = memo(function ResultSheet({ open, view, runs, onClose }: { o
     <BottomSheet
       open={open}
       onClose={onClose}
+      maxHeight="90vh"
       header={<BottomSheet.Header>{view.say}</BottomSheet.Header>}
       cta={<BottomSheet.CTA onClick={onClose}>자세히 볼게요</BottomSheet.CTA>}
     >
@@ -402,11 +460,13 @@ const ResultSheet = memo(function ResultSheet({ open, view, runs, onClose }: { o
           {view.sub}
         </Text>
         {view.todayLine && (
-          <Text typography="t6" fontWeight="bold" color={view.n ? UP : colors.grey800} style={{ marginTop: 6, ...NUM }}>
-            {view.todayLine}
-          </Text>
+          <div className="sheet-today">
+            <Text typography="t6" fontWeight="bold" color={view.n ? UP : colors.grey800} style={{ marginTop: 6, ...NUM }}>
+              {view.todayLine}
+            </Text>
+          </div>
         )}
-        <div key={runs} ref={sceneRef} style={{ marginTop: 12 }} dangerouslySetInnerHTML={html} />
+        <div key={runs} ref={sceneRef} className="scene" style={{ marginTop: 12 }} dangerouslySetInnerHTML={html} />
         {/* 본전 문장은 장면 맨 위에 이미 있어요. 이미 본전이면 장면에 문장이 없어서 아래에 보여 줘요 */}
         {!view.r && (
           <Text typography="t5" fontWeight="bold" color={colors.grey800} style={{ marginTop: 8, ...NUM }}>

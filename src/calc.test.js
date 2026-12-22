@@ -1,6 +1,6 @@
-import { knownLeverage, searchEtfs } from './etfs.js';
+import { ETFS, knownLeverage, searchEtfs } from './etfs.js';
 import assert from 'node:assert/strict';
-import { recovery, parseLeverage, scene, lossAfter, timesLike } from './calc.js';
+import { recovery, parseLeverage, scene, lossAfter, timesLike, addMore } from './calc.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
@@ -44,6 +44,19 @@ assert.equal(timesLike(100, 50, 1), 1);
 assert.equal(timesLike(100, 50, -0.02), null);
 assert.equal(timesLike(100, 120, 0.1), null);
 
+// 물타기: 2배 ETF 50에 10주, 지금 25에 10주 더
+const more = addMore(50, 25, 2, 10, 10);
+near(more.avg, 37.5);
+near(more.before, Math.SQRT2 - 1);
+near(more.after, Math.sqrt(1.5) - 1);
+near(more.riskBefore, 297.5);
+near(more.riskAfter, 345);
+const inv = addMore(50, 25, -1, 10, 10); // 인버스는 본주가 올라야 손실이 커져요
+assert.ok(inv.after < 0 && inv.after > inv.before && inv.riskAfter > inv.riskBefore);
+assert.equal(addMore(25, 50, 2, 10, 10), null);
+assert.equal(addMore(50, 25, 2, 10, 0), null);
+assert.equal(addMore(50, 25, 2, NaN, 10), null);
+
 // 종목 자동 파악
 const tickers = (q) => searchEtfs(q).map((e) => e.ticker).join();
 assert.equal(tickers('TQQQ'), 'TQQQ'); // 인버스(SQQQ 등)가 섞이면 안 돼요
@@ -54,4 +67,16 @@ assert.equal(knownLeverage('곱버스'), -2);
 assert.equal(knownLeverage('TQQQ 적립'), 3);
 assert.equal(knownLeverage(''), null);
 assert.equal(knownLeverage('KODEX'), null);
+assert.equal(knownLeverage('엔비디아'), null); // 2배·−2배·−1배가 다 있어서 사용자가 골라요
+assert.ok(searchEtfs('엔비디아').length === 6 && searchEtfs('테슬라').length === 6);
+for (const a of ['애플', '마이크로소프트', '아마존', '구글', '메타', '팔란티어', '마이크로스트래티지', '비트코인', '이더리움', '금광', '은', '천연가스', '원유', '하이닉스', '삼성전자'])
+  assert.ok(searchEtfs(a).length, a);
+assert.equal(searchEtfs('NVD')[0].ticker, 'NVD');
+const codes = ETFS.map((e) => e.ticker).filter(Boolean);
+assert.equal(new Set(codes).size, codes.length, '티커 중복');
+for (const e of ETFS) {
+  assert.ok([3, 2, -1, -2, -3].includes(e.L), e.name);
+  const said = parseLeverage(e.name); // 이름이 말하는 배수와 목록이 어긋나면 오타예요
+  if (said !== null) assert.equal(said, e.L, `${e.ticker} ${e.name}`);
+}
 console.log('ok');

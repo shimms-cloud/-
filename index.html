@@ -12,6 +12,9 @@
       p { text-wrap: pretty; }
       .mascot { position: absolute; top: 14px; right: 24px; width: 62px; }
       @media (max-width: 359px) { .mascot { display: none; } } /* 좁은 화면에서는 제목을 가려요 */
+      /* 키 작은 폰에서도 결과 창에 차트가 다 보이게 줄여요. 오늘 문구는 결과 카드에도 있어서 창에서는 숨겨요 */
+      .scene svg { max-height: calc(90vh - 250px); }
+      @media (max-height: 640px) { .sheet-today { display: none; } }
       /* 앱 코드를 읽는 동안 빈 화면 대신 보이는 제목. App.tsx의 제목과 같은 자리·글자예요 */
       .boot { padding: 24px 24px 0; font-family: 'Toss Product Sans', -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; color: #333d4b; }
       .boot b { display: block; font-size: 22px; line-height: 31px; font-weight: 700; }

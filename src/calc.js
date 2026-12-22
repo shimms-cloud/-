@@ -40,3 +40,18 @@ export function timesLike(buy, cur, d) {
   if (!(buy > cur && cur > 0 && d > 0)) return null;
   return Math.ceil(Math.log(buy / cur) / Math.log(1 + d) - 1e-9);
 }
+
+// 지금 가격에 add주를 더 사면: 새 평단, 본전까지 필요한 본주 변화(before→after), 본주가 반대로 10% 더 가면 손실 금액(riskBefore→riskAfter).
+// 좋아지는 숫자만 보여 주면 매수 권유처럼 읽혀서 위험도 항상 함께 돌려줘요. 손실 중이 아니거나 수량이 없으면 null.
+export function addMore(buy, cur, L, have, add) {
+  if (!(buy > cur && cur > 0 && have > 0 && add > 0) || !L) return null;
+  const avg = (buy * have + cur * add) / (have + add);
+  const worse = cur * (L > 0 ? 0.9 : 1.1) ** L;
+  return {
+    avg,
+    before: (buy / cur) ** (1 / L) - 1,
+    after: (avg / cur) ** (1 / L) - 1,
+    riskBefore: (buy - worse) * have,
+    riskAfter: (avg - worse) * (have + add),
+  };
+}
