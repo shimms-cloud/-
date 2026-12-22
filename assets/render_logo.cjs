@@ -1,17 +1,26 @@
-// node render_logo.cjs → logo-a.png, logo-b.png (600×600) + 작은 크기 미리보기 logo-preview.png
+// cd assets && node render_logo.cjs → logo-a.png(600×600, 앱인토스 규격) + 작은 크기 미리보기 logo-preview.png
+// 그림은 앱의 MASCOT(src/scene.js)을 그대로 써요. 토스 목록에서 원·둥근 사각으로 잘려도 되게 핵심은 가운데 80% 안에 둬요.
 const { chromium } = require('playwright');
 const fs = require('fs');
 (async () => {
+  const { MASCOT } = await import('../src/scene.js');
+  const [x, y, w] = [-102, -154, 178];
+  // 흰 테두리: 그림자를 살짝 번지게 한 뒤 또렷하게 잘라 스티커처럼 둘러요
+  const logo = MASCOT.replace(/^<svg[^>]*>/, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${w} ${w}" width="600" height="600" font-family="Jua">
+    <filter id="line" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur in="SourceAlpha" stdDeviation="1.1"/><feComponentTransfer result="edge"><feFuncA type="linear" slope="14" intercept="-1.2"/></feComponentTransfer>
+      <feFlood flood-color="#fff"/><feComposite in2="edge" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <rect x="${x}" y="${y}" width="${w}" height="${w}" fill="#3DD6B0"/><g filter="url(#line)">`).replace('</svg>', '</g></svg>');
+  const font = `<style>@font-face{font-family:Jua;src:url(data:font/woff2;base64,${fs.readFileSync('../src/fonts/jua-scene.woff2').toString('base64')})}body{margin:0}</style>`;
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 600, height: 600 }, deviceScaleFactor: 1 });
-  for (const n of ['a', 'b']) {
-    await p.setContent(`<style>body{margin:0}</style>${fs.readFileSync(`logo-${n}.svg`, 'utf8')}`);
-    await p.locator('svg').screenshot({ path: `logo-${n}.png`, omitBackground: false });
-  }
-  const img = (n, s, r) => `<img src="data:image/svg+xml;base64,${Buffer.from(fs.readFileSync(`logo-${n}.svg`)).toString('base64')}" width="${s}" height="${s}" style="border-radius:${r}">`;
-  const row = (bg) => `<div style="background:${bg};padding:16px;display:flex;gap:16px;align-items:center">${['a', 'b'].map((n) => img(n, 160, '22%') + img(n, 56, '50%') + img(n, 40, '22%')).join('')}</div>`;
-  await p.setViewportSize({ width: 640, height: 400 });
-  await p.setContent(`<body style="margin:0">${row('#ffffff')}${row('#17171c')}</body>`);
-  await p.screenshot({ path: 'logo-preview.png', fullPage: true });
+  await p.setContent(font + logo);
+  await p.evaluate(() => document.fonts.load('16px Jua', '영차'));
+  await p.screenshot({ path: 'logo-a.png' });
+  const img = (s, r) => `<img src="data:image/png;base64,${fs.readFileSync('logo-a.png').toString('base64')}" width="${s}" height="${s}" style="border-radius:${r}">`;
+  const row = (bg) => `<div style="background:${bg};padding:16px;display:flex;gap:16px;align-items:center">${img(160, '22%')}${img(56, '50%')}${img(40, '22%')}</div>`;
+  await p.setViewportSize({ width: 320, height: 384 });
+  await p.setContent(`${font}${row('#ffffff')}${row('#17171c')}`);
+  await p.waitForTimeout(200);
+  await p.screenshot({ path: 'logo-preview.png' });
   await b.close();
 })();
