@@ -1,5 +1,5 @@
 import { TossAds } from '@apps-in-toss/web-framework';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 
 // 실제 광고 ID는 콘솔에서 받아 빌드할 때 VITE_AD_BANNER_ID로 넣어요. 없으면 테스트 ID를 써요(출시 전 npm run check가 잡아요).
 const AD_ID = import.meta.env.VITE_AD_BANNER_ID || 'ait-ad-test-banner-id';
@@ -10,7 +10,7 @@ const initOnce = () =>
     TossAds.initialize({ callbacks: { onInitialized: () => resolve(), onInitializationFailed: reject } }),
   ));
 
-export function Banner() {
+export const Banner = memo(function Banner() {
   const ref = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const supported = TossAds.initialize.isSupported() && TossAds.attachBanner.isSupported();
@@ -27,4 +27,4 @@ export function Banner() {
 
   if (!supported || failed) return null;
   return <div ref={ref} style={{ width: '100%', minHeight: 96, margin: '24px 0 8px' }} />;
-}
+});

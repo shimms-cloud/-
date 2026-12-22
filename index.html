@@ -7,13 +7,19 @@
     <meta name="theme-color" content="#ffffff" />
     <style>
       html { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+      body { margin: 0; }
       h1, h2, h3 { text-wrap: balance; }
       p { text-wrap: pretty; }
+      .mascot { position: absolute; top: 14px; right: 24px; width: 62px; }
+      @media (max-width: 359px) { .mascot { display: none; } } /* 좁은 화면에서는 제목을 가려요 */
+      /* 앱 코드를 읽는 동안 빈 화면 대신 보이는 제목. App.tsx의 제목과 같은 자리·글자예요 */
+      .boot { padding: 24px 24px 0; font-family: 'Toss Product Sans', -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; color: #333d4b; }
+      .boot b { display: block; font-size: 22px; line-height: 31px; font-weight: 700; }
     </style>
     <title>영차개미</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot"><b>본주가 얼마나 움직여야<br />본전일까요?</b></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

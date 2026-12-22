@@ -3,7 +3,7 @@
 // 분위기는 손실 크기를 따라가요: 30% 미만 신남 → 60% 미만 버팀 → 85% 미만 우울 → 그 이상 주저앉음.
 // 값은 모두 숫자로 계산해서 넣어요. 사용자 입력 문자열은 들어가지 않아요(innerHTML 안전).
 const ANT = '#3A302C', INK = '#2B2F38', SHINE = '#5E4F48', EDGE = '#D1D6DD', RED = '#F04452', BLUE = '#3182F6', ACC = '#FF5A3C', GREY = '#8B95A1', TEAR = '#7CC4FF';
-const pct = (x) => (Math.abs(x) * 100).toFixed(1);
+export const pct = (x, d = 1) => (Math.abs(x) * 100).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const EASE_OUT = 'calcMode="spline" keySplines="0.23 1 0.32 1"';
 const pop = (begin) =>
   `<animateTransform attributeName="transform" type="scale" values="0;1.25;1" keyTimes="0;.6;1" dur=".45s" begin="${begin}s" fill="freeze" calcMode="spline" keySplines=".2 .8 .3 1;.4 0 .6 1"/>`;
@@ -159,10 +159,10 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
   const recovered = cur >= buy;
   const m = recovered ? 'happy' : mood(loss);
   const sad = m === 'gloomy' || m === 'down';
-  const X0 = 16, XM = 78, X1 = 296, TOP = 100, BOT = 244, g = BOT + 66;
-  // 세로축은 매수가~지금 가격 범위에 맞춰요: 손실이 작아도 골이 차트 높이를 채워요. 아래 48은 선 밑 개미 자리예요.
+  const X0 = 16, XM = 78, X1 = 296, TOP = 100, BOT = 256, g = BOT + 68;
+  // 세로축은 매수가~지금 가격 범위에 맞춰요: 손실이 작아도 골이 차트 높이를 채워요. 아래 56은 선 밑 개미 자리예요.
   const hiP = Math.max(buy, cur), loP = Math.min(buy, cur), span = hiP - loP || hiP * 0.05;
-  const yOf = (pr) => TOP + 4 + ((hiP - pr) / span) * (BOT - 48 - TOP - 4);
+  const yOf = (pr) => TOP + 4 + ((hiP - pr) / span) * (BOT - 56 - TOP - 4);
   const yb = yOf(buy), yc = yOf(cur);
   const drop = Array.from({ length: 7 }, (_, i) => {
     const t = i / 6, wig = i && i < 6 ? (i % 2 ? -1 : 1) * 3.5 : 0;
@@ -189,10 +189,10 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     kt: [0, ...stepKT.map((t) => +((begin + t * dur) / (begin + dur)).toFixed(4))].join(';'),
     ks: ['0 0 1 1', ...stepKS].join(';'),
   });
-  // 칸마다 멈추는 자리에 찍히는 점(마지막 칸은 깃발이 대신해요)
+  // 칸마다 멈추는 자리에 찍히는 작은 점(마지막 칸은 깃발이 대신해요). 속이 빈 점은 '본주 10%' 표시라 모양을 달리해요
   const stepDots = Array.from({ length: N - 1 }, (_, i) => {
     const [x, y] = at((i + 1) / N);
-    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" fill="#fff" stroke="${RED}" stroke-width="2" opacity="0">${hidden(1.1 + ((i + 0.6) / N) * recDur)}</circle>`;
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" fill="${RED}" opacity="0">${hidden(1.1 + ((i + 0.6) / N) * recDur)}</circle>`;
   }).join('');
   const recOpacity = { happy: 1, strain: 0.95, gloomy: 0.6, down: 0.45 }[m];
   const flagAt = recovered ? 0.9 : 1.1 + recDur;
@@ -206,7 +206,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     ? `<g opacity="0">${hidden(1.1 + recDur * 0.4)}
         <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="4" fill="#fff" stroke="${RED}" stroke-width="2"/>
         <circle cx="${XM + 4}" cy="${BOT + 55}" r="4" fill="#fff" stroke="${RED}" stroke-width="2"/>
-        <text x="${XM + 13}" y="${BOT + 59}" font-size="11" fill="#4E5968">본주가 10% ${verb} 내 손익 ${(tickPr / buy - 1 >= 0 ? '+' : '−') + pct(tickPr / buy - 1)}%</text></g>`
+        <text x="${XM + 13}" y="${BOT + 59}" font-size="12.5" fill="#4E5968">본주가 10% ${verb} 내 손익 ${(tickPr / buy - 1 >= 0 ? '+' : '−') + pct(tickPr / buy - 1)}%</text></g>`
     : '';
   // 회복선을 따라 움직이는 무리. from→to는 선 길이 비율, 펜 끝과 같은 박자로 움직여요.
   const ride = (inner, from, to, dur, begin = 1.1) => {
@@ -217,7 +217,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
   // 개미는 그림이 기준선·글자와 겹치지 않게 늘 회복선 아래에 있어요.
   // 기운 나는 장면: 회복선을 머리에 이고 '영차' 밀어 올리며 펜 끝을 따라가요. 우울한 장면: 바닥(지금 가격)에 머물러요.
   let fig = '', back = '';
-  const S = 0.56, H = 80 * S; // H: 발에서 머리 꼭대기까지 높이. 이만큼 내려 서면 머리가 선에 닿아요
+  const S = 0.66, H = 88 * S; // H: 발에서 치켜든 손까지 높이. 이만큼 내려 서면 선이 이마를 가리지 않아요
   const under = (inner) => `<g transform="translate(0 ${H.toFixed(1)})">${inner}</g>`;
   if (recovered) {
     fig = ant(150, BOT - 6, { s: S }) + ant(196, BOT - 6, { s: S, delay: 0.27 }) + word(173, BOT - 70, '짝짝짝!', 1.2, { loop: 0.55, size: 16 });
@@ -235,25 +235,25 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     const carry = () =>
       ride(under(boost + ant(0, 0, opt(fB, 0.25, S * 0.94))), 0.08, tail, dur)
       + ride(under(boost + ant(0, 0, opt(fA, 0))) + shout(say, 20, H * 0.55), 0.18, lead, dur);
-    // 개미 행렬: 작은 개미 넷이 간격을 두고 줄지어 선을 들어요
+    // 개미 행렬: 작은 개미들이 줄지어 선을 들어요. 멈출 자리가 선 시작점보다 왼쪽인 개미는 빼요('지금' 글자와 겹쳐요)
     const parade = () => {
-      const sc = S * 0.78, h = 80 * sc;
-      return [0, 1, 2, 3].map((i) => ride(`<g transform="translate(0 ${h.toFixed(1)})">${ant(0, 0, opt(i % 2 ? fB : fA, i * 0.18, sc))}</g>${i === 1 ? shout(happy ? '영차 영차' : '끄응 영차', 12, h + 14, 'middle') : ''}`,
+      const sc = S * 0.78, h = 88 * sc;
+      return [0, 1, 2, 3].filter((i) => lead - (3 - i) * 0.08 > 0.08).map((i) => ride(`<g transform="translate(0 ${h.toFixed(1)})">${ant(0, 0, opt(i % 2 ? fB : fA, i * 0.18, sc))}</g>${i === 2 ? shout(happy ? '영차 영차' : '끄응 영차', -6, h + 14) : ''}`,
         0.04 + i * 0.07, lead - (3 - i) * 0.08, dur)).join('');
     };
     // 목말 탑: 아래 개미가 위 개미 발을 받치고, 위 개미가 머리로 선을 받쳐요. 선 밑 공간이 모자라면 영차 들기로 바꿔요.
     const tower = () => {
       // 선 밑 공간에 맞춰 크기를 골라요(보통 → 조금 작게). 그래도 모자라면 영차 들기로 바꿔요.
       for (const sc of [S, S * 0.8, S * 0.68]) {
-        const h = 80 * sc, from = Array.from({ length: 50 }, (_, i) => i / 50).find((t) => at(t)[1] + 2 * h - 4 <= BOT);
+        const h = 88 * sc, from = Array.from({ length: 50 }, (_, i) => i / 50).find((t) => at(t)[1] + 2 * h - 4 <= BOT);
         if (from === undefined || from > lead - 0.12) continue;
         return `<g opacity="0">${hidden(1.1 + dur * 0.15)}${ride(`<g transform="translate(0 ${(2 * h - 4).toFixed(1)})">${ant(0, 0, opt(fB, 0.2, sc))}</g><g transform="translate(0 ${h.toFixed(1)})">${ant(0, 0, opt(fA, 0, sc))}</g>${shout(happy ? '하나 둘!' : '조금만 더…', 20, h)}`, from, lead, dur)}</g>`;
       }
       return carry();
     };
-    // 통통 점프: 선 밑에서 뛰어올라 머리로 선을 튕겨요(점프 높이 16만큼 더 내려 서요)
+    // 통통 점프: 선 밑에서 뛰어올라 머리로 선을 튕겨요(점프 높이만큼 더 내려 서요)
     const hop = () => {
-      const j = (inner) => `<g transform="translate(0 ${(H + 16).toFixed(1)})">${inner}</g>`;
+      const j = (inner) => `<g transform="translate(0 ${(H + 16 * S).toFixed(1)})">${inner}</g>`;
       return ride(j(ant(0, 0, opt(fB, 0.27, S * 0.94, 'cheer'))), 0.08, tail, dur)
         + ride(j(ant(0, 0, opt(fA, 0, S, 'cheer'))) + shout(happy ? '통통!' : '영차…', 20, H * 0.7), 0.18, lead, dur);
     };
@@ -264,7 +264,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     const G = BOT - 2, [ax, ay] = [228, G], [bx, by] = [262, G];
     const say = (t, begin, size = 14) => word(ax - 20, ay - 22, t, begin, { color: GREY, size, anchor: 'end' });
     const down = m === 'down', fSad = down ? 'sad' : 'worry';
-    const skyY = ay - 76; // 머리 위 소품 높이
+    const skyY = ay - 88; // 머리 위 소품 높이
     const rainy = () => {
       const cloud = `<g transform="translate(${ax + 18} ${skyY}) scale(.6) translate(${-(ax + 18)} ${-skyY})">${rain(ax + 18, skyY, down)}</g>`;
       return down
@@ -304,16 +304,16 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     fig = [rainy, blanket, night, hug][((variant % 4) + 4) % 4]();
   }
 
-  return `<svg viewBox="0 0 320 ${g}" font-family="Jua, sans-serif" role="img" aria-label="${recovered ? `매수가 ${fmt(buy)}보다 지금 가격 ${fmt(cur)}이 높아요` : `매수가 ${fmt(buy)}에서 ${fmt(cur)}로 ${pct(loss)}% 떨어졌고, 본주가 ${pct(need)}% ${verb} 본전이에요`}">
+  return `<svg viewBox="0 0 320 ${g}" font-family="Jua, 'Toss Product Sans', sans-serif" style="display:block;width:100%" role="img" aria-label="${recovered ? `매수가 ${fmt(buy)}보다 지금 가격 ${fmt(cur)}이 높아요` : `매수가 ${fmt(buy)}에서 ${fmt(cur)}로 ${pct(loss)}% 떨어졌고, 본주가 ${pct(need)}% ${verb} 본전이에요`}">
   ${sad ? `<rect width="320" height="${g}" rx="16" fill="${m === 'down' ? '#E5E8EB' : '#F2F4F6'}" opacity="0"><animate attributeName="opacity" values="0;1" dur="1s" begin="1s" fill="freeze"/></rect>` : ''}
   ${recovered ? '' : `<g>
-    <rect x="${X0}" y="6" width="${up ? 196 : 186}" height="22" rx="11" fill="${up ? '#FFEEEE' : '#E8F3FF'}"/>
+    <rect x="${X0}" y="6" width="${up ? 232 : 220}" height="22" rx="11" fill="${up ? '#FFEEEE' : '#E8F3FF'}"/>
     <text x="${X0 + 10}" y="21.5" font-size="12" fill="${needColor}">${up ? '레버리지 · 본주가 ▲ 올라야 내 ETF가 올라요' : '인버스 · 본주가 ▼ 내려야 내 ETF가 올라요'}</text></g>
   <g opacity="0">${hidden(1.1 + recDur * 0.5)}<text x="${X0}" y="54" font-size="18" fill="#333D4B">본주가 <tspan fill="${needColor}">${up ? '▲' : '▼'} ${pct(need)}%</tspan> ${verb} 본전</text></g>`}
   <g>
     <animateTransform attributeName="transform" type="translate" values="0 0;-4 2;4 -2;-2 1;0 0" dur=".32s" begin=".7s" fill="freeze"/>
     <path d="M${X0} ${yb.toFixed(1)} H${X1}" stroke="#C9CED6" stroke-width="1.5" stroke-dasharray="4 4"/>
-    <text x="${X0}" y="${(yb - 8).toFixed(1)}" font-size="11" fill="#6B7684">매수가 ${fmt(buy)}</text>
+    <text x="${X0}" y="${(yb - 8).toFixed(1)}" font-size="12.5" fill="#6B7684">매수가 ${fmt(buy)}</text>
     <polyline points="${dropPts}" fill="none" stroke="${recovered ? RED : BLUE}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1">
       <animate attributeName="stroke-dashoffset" values="1;0" dur=".7s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".55 0 .9 .4"/></polyline>
     <circle cx="${XM}" cy="${yc.toFixed(1)}" r="5" fill="${recovered ? RED : BLUE}" stroke="#fff" stroke-width="2" opacity="0">${hidden(0.68)}</circle>
@@ -321,8 +321,8 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     <circle cx="${XM}" cy="${yc.toFixed(1)}" r="5" fill="none" stroke="${BLUE}" stroke-width="2" opacity="0">
       <animate attributeName="r" values="5;20" dur=".6s" begin=".7s" ${EASE_OUT} keyTimes="0;1"/>
       <animate attributeName="opacity" values=".7;0" dur=".6s" begin=".7s"/></circle>
-    ${word(XM - 7, yc + 13, `지금 ${fmt(cur)}`, 0.7, { color: BLUE, size: 12, anchor: 'end' })}
-    ${word(XM - 7, yc + 27, `−${pct(loss)}%`, 0.75, { color: BLUE, size: 12, anchor: 'end' })}
+    ${word(XM - 7, yc + 13, `지금 ${fmt(cur)}`, 0.7, { color: BLUE, size: 13, anchor: 'end' })}
+    ${word(XM - 7, yc + 28, `−${pct(loss)}%`, 0.75, { color: BLUE, size: 13, anchor: 'end' })}
     ${back}
     <path d="${recPath} L${X1} ${BOT} L${XM} ${BOT}Z" fill="${RED}" opacity="0"><animate attributeName="opacity" values="0;${sad ? 0.04 : 0.07}" dur=".8s" begin="${1.1 + recDur * 0.5}s" fill="freeze"/></path>
     <g opacity="${recOpacity}">
@@ -332,9 +332,9 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
       ${stepDots}
     </g>
     ${tickMark}
-    <g font-size="10" fill="#8B95A1" opacity="0">${hidden(1.1)}
+    <g font-size="12" fill="#6B7684" opacity="0">${hidden(1.1)}
       <path d="M${XM} ${BOT + 24} H${X1}" stroke="#E5E8EB" stroke-width="1.5"/>
-      ${[0, 0.5, 1].map((t) => `<path d="M${(XM + t * (X1 - XM)).toFixed(1)} ${BOT + 21} v6" stroke="#C9CED6" stroke-width="1.5"/><text x="${(XM + t * (X1 - XM)).toFixed(1)}" y="${BOT + 38}" text-anchor="${t === 1 ? 'end' : t ? 'middle' : 'start'}">${t ? `<tspan fill="${needColor}">${up ? '▲' : '▼'}</tspan> ${pct(need * t)}%` : '본주 움직임'}</text>`).join('')}
+      ${[0, 0.5, 1].map((t) => `<path d="M${(XM + t * (X1 - XM)).toFixed(1)} ${BOT + 21} v6" stroke="#C9CED6" stroke-width="1.5"/><text x="${(XM + t * (X1 - XM)).toFixed(1)}" y="${BOT + 39}" text-anchor="${t === 1 ? 'end' : t ? 'middle' : 'start'}">${t ? `<tspan fill="${needColor}">${up ? '▲' : '▼'}</tspan> ${pct(need * t)}%` : '본주 움직임'}</text>`).join('')}
     </g>`}
     <g transform="translate(${X1} ${yb.toFixed(1)})"><g transform="scale(0)">${pop(flagAt)}
       <path d="M0 4 V-36" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/><circle cy="-37" r="2.5" fill="${INK}"/>
@@ -345,3 +345,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
   ${fig}
 </svg>`;
 }
+
+// 첫 화면 제목 옆에 서 있는 개미. 로고와 같은 모습이고, 배터리를 아끼려고 움직임은 빼요.
+export const MASCOT = `<svg viewBox="-34 -102 88 106" font-family="Jua, sans-serif" aria-hidden="true" style="display:block"><path d="M27 0 V-94" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>
+  <path d="M28 -93 H54 L50 -84 L54 -75 H28Z" fill="${ACC}"/><text x="39.5" y="-80.5" font-size="10.5" text-anchor="middle" fill="#fff">영차</text>${ant(0, 0, { pose: 'cheer' })}</svg>`.replace(/<animate\w*[^>]*\/>/g, '');
