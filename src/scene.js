@@ -147,7 +147,7 @@ function rain(cx, top, heavy) {
 const fmt = (n) => new Intl.NumberFormat('ko-KR', { maximumFractionDigits: n >= 100 ? 0 : 2 }).format(n);
 
 // opts: need 본전까지 필요한 본주 변화(인버스면 음수), up 본주가 올라야 하면 true, buy·cur 실제 가격, L 배수
-// 차트는 실제 숫자로 그려요: 세로축은 0원부터의 가격 비율 그대로, 오른쪽 회복선은 ETF = 지금가 × (1 + 본주 변화)^배수 공식이에요.
+// 차트는 실제 숫자로 그려요: 세로축은 매수가~지금 가격 범위, 오른쪽 회복선은 ETF = 지금가 × (1 + 본주 변화)^배수 공식이에요.
 // 개미는 차트 위에 있어요: 기운 나는 장면은 회복선 끝(그리는 펜 끝)을 타고 오르고, 우울한 장면은 바닥(지금 가격)에 머물러요.
 // shortcut: 하락선의 출렁임과 회복선의 굴곡(wave)은 보기 좋게 넣은 모양이에요(과거 시세가 없어서). 시작·끝점과 큰 흐름은 공식 그대로예요.
 export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cur = 100 * (1 - loss), L = up ? 2 : -2 } = {}) {
@@ -155,8 +155,9 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
   const m = recovered ? 'happy' : mood(loss);
   const sad = m === 'gloomy' || m === 'down';
   const X0 = 16, XM = 78, X1 = 296, TOP = 92, BOT = 236, g = BOT + 66;
-  const hi = Math.max(buy, cur) * 1.04;
-  const yOf = (pr) => TOP + ((hi - pr) / hi) * (BOT - TOP); // 세로축은 0원부터라 하락 높이가 실제 비율 그대로예요
+  // 세로축은 매수가~지금 가격 범위에 맞춰요: 손실이 작아도 골이 차트 높이를 채워요. 아래 48은 선 밑 개미 자리예요.
+  const hiP = Math.max(buy, cur), loP = Math.min(buy, cur), span = hiP - loP || hiP * 0.05;
+  const yOf = (pr) => TOP + 4 + ((hiP - pr) / span) * (BOT - 48 - TOP - 4);
   const yb = yOf(buy), yc = yOf(cur);
   const drop = Array.from({ length: 7 }, (_, i) => {
     const t = i / 6, wig = i && i < 6 ? (i % 2 ? -1 : 1) * 3.5 : 0;
@@ -166,7 +167,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
   // 회복선: 공식 곡선에 오르내림 굴곡을 얹어요. 양 끝(t=0, 1)에서는 굴곡이 0이라 지금가·매수가에 정확히 닿아요.
   const amp = Math.min(14, (yc - yb) * 0.3);
   const wave = (t) => amp * Math.sin(t * Math.PI * 5) * Math.sin(t * Math.PI) * t; // 처음엔 잔잔하다가 오를수록 출렁여요
-  const at = (t) => [XM + t * (X1 - XM), yOf(cur * (1 + need * t) ** L) + wave(t)];
+  const at = (t) => [XM + t * (X1 - XM), Math.max(yb, yOf(cur * (1 + need * t) ** L) + wave(t))]; // 굴곡이 매수가 선을 넘지 않게
   const recXY = Array.from({ length: 61 }, (_, i) => at(i / 60));
   const rec = recXY.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
   const recPath = 'M' + recXY.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L');
@@ -212,13 +213,13 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
   } else {
     // 바닥(지금 가격)에 머물러요. 작은 비구름이 머리 위에 와요(매수가 선 아래로).
     const [ax, ay] = at(0.06), [bx, by] = at(0.13);
-    const cloudY = Math.max(ay - 80, yb + 24);
-    const cloud = (heavy) => `<g transform="translate(${ax + 18} ${cloudY}) scale(.7) translate(${-(ax + 18)} ${-cloudY})">${rain(ax + 18, cloudY, heavy)}</g>`;
+    const cloudY = Math.max(ay - 80, yb + 20);
+    const cloud = (heavy) => `<g transform="translate(${ax + 18} ${cloudY}) scale(.6) translate(${-(ax + 18)} ${-cloudY})">${rain(ax + 18, cloudY, heavy)}</g>`;
     fig = m === 'gloomy'
       ? cloud(false) + ant(ax, ay, { pose: 'slump', face: 'worry', s: S }) + ant(bx, by, { pose: 'pat', face: 'worry', s: S * 0.92, flip: true, delay: 0.3 })
         + word(bx + 30, ay - 30, '끙…', 1.5, { color: GREY, size: 14 })
       : cloud(true) + ant(ax, ay, { pose: 'umbrella', face: 'worry', s: S }) + ant(bx - 6, by, { pose: 'sit', face: 'sad', s: S })
-        + heart(bx + 24, ay - 46, 3.6);
+        + heart(bx + 34, ay - 28, 3.6);
   }
 
   return `<svg viewBox="0 0 320 ${g}" font-family="Jua, sans-serif" role="img" aria-label="${recovered ? `매수가 ${fmt(buy)}보다 지금 가격 ${fmt(cur)}이 높아요` : `매수가 ${fmt(buy)}에서 ${fmt(cur)}로 ${pct(loss)}% 떨어졌고, 본주가 ${pct(need)}% ${verb} 본전이에요`}">
