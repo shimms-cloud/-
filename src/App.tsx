@@ -58,12 +58,13 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // 아래 컴포넌트들은 memo라서, 한 칸에 글자를 넣을 때 나머지 화면을 다시 그리지 않아요
 const Field = memo(function Field({ onText, ...props }: { onText: (v: string) => void } & Omit<ComponentProps<typeof TextField>, 'variant' | 'onChange'>) {
-  return <TextField variant="box" labelOption="sustain" autoComplete="off" onChange={(e) => onText(e.target.value)} {...props} />;
+  // TDS는 이름표 대신 예시 글자("예: 50")를 읽어 줘서, 화면 읽기 기능이 이름표를 읽게 해요
+  return <TextField variant="box" labelOption="sustain" autoComplete="off" aria-label={props.label} onChange={(e) => onText(e.target.value)} {...props} />;
 });
 
 const Leverage = memo(function Leverage({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
-    <SegmentedControl alignment="fluid" value={value} onChange={onChange}>
+    <SegmentedControl aria-label="배수" className="leverage" alignment="fluid" value={value} onChange={onChange}>
       {LEVERAGES.map(([k, label]) => (
         <SegmentedControl.Item key={k} value={k}>
           {label}
