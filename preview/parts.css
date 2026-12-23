@@ -1,0 +1,54 @@
+*, ::before, ::after { box-sizing: border-box; }
+body { background: #fff; color: #333d4b; font: 400 16px/1.5 'Toss Product Sans', -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; word-break: keep-all; -webkit-text-size-adjust: 100%; }
+button, input { font: inherit; color: inherit; border: 0; background: none; padding: 0; margin: 0; }
+button { cursor: pointer; }
+h1, h2, p, ul { margin: 0; padding: 0; font-weight: 400; }
+:focus-visible { outline: 2px solid #3182f6; outline-offset: 2px; }
+.p-text { display: block; line-height: 1.5; }
+.p-top { padding: 24px 24px 24px; }
+.p-top h1 { font-size: 22px; line-height: 31px; font-weight: 700; white-space: pre-line; }
+.p-top p { padding-top: 4px; font-size: 17px; font-weight: 500; color: #4e5968; }
+.p-field { padding: 16px 0; }
+.p-field label { display: block; padding: 0 24px 6px; font-size: 13px; }
+.p-field:focus-within label { color: #3182f6; }
+.p-field .box { display: flex; align-items: center; gap: 4px; margin: 0 20px; padding: 14px 16px; border: 1px solid #f2f4f6; border-radius: 14px; background: #f9fafb; }
+.p-field:focus-within .box { background: #eef1f7; }
+.p-field input { flex: 1; min-width: 0; width: 100%; font-size: 17px; line-height: 26px; outline: 0; }
+.p-field input::placeholder { color: #8b95a1; opacity: 1; }
+.p-field .box span { font-size: 17px; line-height: 26px; color: #6b7684; }
+.p-field p { padding: 6px 24px 0; font-size: 13px; color: #6b7684; }
+.p-field.error .box { border-color: #f04452; }
+.p-field.error p, .p-field.error label { color: #f04452; }
+.p-segment { display: flex; margin: 0 24px; padding: 4px 5px; border-radius: 14px; background: #f2f4f6; }
+.p-segment label { position: relative; flex: 1 1 0; padding-block: 7px; border-radius: 10px; text-align: center; font-size: 17px; line-height: 26px; font-weight: 500; color: #6b7684; white-space: nowrap; cursor: pointer; }
+.p-segment label:has(:checked) { background: #fff; color: #333d4b; font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .15); }
+.p-segment label:has(:focus-visible) { outline: 2px solid #3182f6; }
+.p-segment input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.p-button { height: 38px; padding: 0 16px; border-radius: 10px; font-size: 15px; font-weight: 600; background: #eceef1; color: #4e5968; white-space: nowrap; }
+.p-button.primary { background: #e1edfd; color: #2272eb; }
+.p-cta { padding: 0 20px calc(20px + env(safe-area-inset-bottom)); background: #fff; }
+.p-cta button { width: 100%; height: 56px; border-radius: 16px; background: #3182f6; color: #fff; font-size: 17px; font-weight: 600; }
+.p-cta button:active { background: #2272eb; }
+.p-cta button:disabled { background: #b8d4fc; cursor: default; }
+.p-cta.fixed { position: fixed; inset: auto 0 0; z-index: 1; }
+.p-cta.fixed::before { content: ''; position: absolute; inset: auto 0 100%; height: 36px; background: linear-gradient(rgba(255, 255, 255, 0), #fff); pointer-events: none; }
+.p-list { list-style: none; }
+.p-list button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 12px 24px; text-align: left; }
+.p-list b, .p-list small { display: block; font-size: 17px; font-weight: 600; }
+.p-list small { font-size: 13px; font-weight: 400; color: #6b7684; }
+.p-list .p-text { flex: none; }
+.p-listheader { padding: 4px 24px 8px; }
+.p-listheader h2 { font-size: 17px; font-weight: 700; }
+.p-dim { position: fixed; inset: 0; z-index: 2; display: flex; align-items: flex-end; padding: 10px; background: rgba(0, 0, 0, .2); animation: p-fade .2s; }
+.p-sheet { display: flex; flex-direction: column; width: 100%; border-radius: 28px; overflow: hidden; background: #fff; outline: 0; animation: p-up .35s cubic-bezier(.2, .8, .2, 1); }
+.p-sheet > i { flex: none; width: 48px; height: 4px; margin: 12px auto 0; border-radius: 2px; background: #e5e8eb; }
+.p-sheet > h1 { padding: 25px 24px 13px; font-size: 20px; line-height: 29px; font-weight: 700; color: #191f28; }
+.p-sheet .body { flex: 1; min-height: 0; padding-bottom: 24px; overflow-y: auto; overscroll-behavior: contain; }
+@keyframes p-fade { from { opacity: 0; } }
+@keyframes p-up { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { .p-dim, .p-sheet { animation: none; } }
+/* 컴퓨터처럼 넓은 화면에서는 폰 폭으로 가운데에 보여 줘요 */
+@media (min-width: 500px) {
+  html { max-width: 412px; height: 100vh; margin: 0 auto; overflow: hidden; transform: translateZ(0); box-shadow: 0 0 0 100vmax #e5e8eb; }
+  body { height: 100%; overflow-y: auto; }
+}
