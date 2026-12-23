@@ -7,6 +7,7 @@ npm install
 npm run dev        # http://localhost:5173 (오른쪽 아래 AIT devtools)
 npm test           # 계산 공식 테스트
 VITE_AD_BANNER_ID=<콘솔 배너 광고 ID> npm run build   # yeongcha-gaemi.ait 생성
+npm run share      # 로그인 없이 브라우저로 여는 공유용 HTML 만들기 (docs/index.html)
 npm run check      # 출시 전 기계 점검 (테스트 광고 ID, http, eval, 핀치 줌, 용량)
 ```
 

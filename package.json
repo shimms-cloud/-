@@ -8,7 +8,8 @@
     "build": "vite build && ait build",
     "typecheck": "tsc --noEmit",
     "test": "node src/calc.test.js",
-    "check": "node scripts/precheck.mjs"
+    "check": "node scripts/precheck.mjs",
+    "share": "vite build -c preview/vite.config.js && cp preview/dist/index.html docs/index.html"
   },
   "dependencies": {
     "@apps-in-toss/web-framework": "^3.13.0",
