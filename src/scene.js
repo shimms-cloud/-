@@ -134,13 +134,14 @@ function rain(cx, top, heavy) {
     ${drops}</g>`;
 }
 
-const fmt = (n) => new Intl.NumberFormat('ko-KR', { maximumFractionDigits: n >= 100 ? 0 : 2 }).format(n);
+const num = (n, whole = 100) => new Intl.NumberFormat('ko-KR', { maximumFractionDigits: n >= whole ? 0 : 2 }).format(n);
 
-// opts: variant 연출 번호(기운 날 때 0 영차 들기 · 1 개미 행렬 · 2 목말 탑 · 3 통통 점프 / 우울할 때 0 비 · 1 담요와 차 · 2 달밤 · 3 안아 주기), need 본전까지 필요한 본주 변화(인버스면 음수), up 본주가 올라야 하면 true, buy·cur 실제 가격, L 배수
+// opts: variant 연출 번호(기운 날 때 0 영차 들기 · 1 개미 행렬 · 2 목말 탑 · 3 통통 점프 / 우울할 때 0 비 · 1 담요와 차 · 2 달밤 · 3 안아 주기), need 본전까지 필요한 본주 변화(인버스면 음수), up 본주가 올라야 하면 true, buy·cur 실제 가격, unit 가격 단위('$'·'원', 없으면 숫자만), L 배수
 // 차트는 실제 숫자로 그려요: 세로축은 매수가~지금 가격 범위, 오른쪽 회복선은 ETF = 지금가 × (1 + 본주 변화)^배수 공식이에요.
 // 개미는 차트 위에 있어요: 기운 나는 장면은 회복선 끝(그리는 펜 끝)을 타고 오르고, 우울한 장면은 바닥(지금 가격)에 머물러요.
 // shortcut: 하락선의 출렁임과 회복선의 굴곡(wave)은 보기 좋게 넣은 모양이에요(과거 시세가 없어서). 시작·끝점과 큰 흐름은 공식 그대로예요.
-export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cur = 100 * (1 - loss), L = up ? 2 : -2, variant = 0 } = {}) {
+export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cur = 100 * (1 - loss), L = up ? 2 : -2, variant = 0, unit = '' } = {}) {
+  const fmt = (n) => (unit === '$' ? `$${num(n, 1000)}` : num(n) + (unit && '원'));
   const recovered = cur >= buy;
   const m = recovered ? 'happy' : mood(loss);
   const sad = m === 'gloomy' || m === 'down';
@@ -307,8 +308,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     <circle cx="${XM}" cy="${yc.toFixed(1)}" r="5" fill="none" stroke="${BLUE}" stroke-width="2" opacity="0">
       <animate attributeName="r" values="5;20" dur=".6s" begin=".7s" ${EASE_OUT} keyTimes="0;1"/>
       <animate attributeName="opacity" values=".7;0" dur=".6s" begin=".7s"/></circle>
-    ${word(XM - 7, yc + 13, `지금 ${fmt(cur)}`, 0.7, { color: BLUE, size: 13, anchor: 'end' })}
-    ${word(XM - 7, yc + 28, `−${pct(loss)}%`, 0.75, { color: BLUE, size: 13, anchor: 'end' })}
+    ${['지금', fmt(cur), `−${pct(loss)}%`].map((s, i) => word(XM - 7, yc + 13 + 15 * i, s, 0.7 + 0.05 * i, { color: BLUE, size: 13, anchor: 'end' })).join('')}
     <path d="${recPath} L${X1} ${BOT} L${XM} ${BOT}Z" fill="${RED}" opacity="0"><animate attributeName="opacity" values="0;${sad ? 0.04 : 0.07}" dur=".8s" begin="${1.1 + recDur * 0.5}s" fill="freeze"/></path>
     <g opacity="${recOpacity}">
       <polyline points="${rec}" fill="none" stroke="${RED}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0"><animate attributeName="opacity" values="0;.12" dur=".6s" begin="${1.1 + recDur / 2}s" fill="freeze"/></polyline>

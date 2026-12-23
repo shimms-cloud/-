@@ -90,8 +90,17 @@ export function searchEtfs(q, limit = 6) {
 
 // 첫 단어가 티커나 별명과 정확히 같으면 그 배수. 별명에 걸린 종목들의 배수가 서로 다르면(엔비디아 2배·−2배) 고르지 않고 null
 export function knownLeverage(q) {
-  const w = norm(q.trim().split(/\s+/)[0]);
-  if (!w) return null;
-  const hits = ALIAS[w] ? searchEtfs(w, Infinity) : ETFS.filter((e) => e.ticker.toLowerCase() === w);
+  const hits = known(firstWord(q));
   return hits.length && hits.every((e) => e.L === hits[0].L) ? hits[0].L : null;
+}
+const firstWord = (q) => norm(q.trim().split(/\s+/)[0]);
+const known = (w) => (ALIAS[w] ? searchEtfs(w, Infinity) : ETFS.filter((e) => w && e.ticker.toLowerCase() === w));
+
+// 미국 ETF는 '$', 국내 ETF는 '원'. 티커·별명이 아니면 이름 첫 단어(KODEX, ProShares 등)로 찾고, 그래도 모르면 null
+export function knownUnit(q) {
+  const w = firstWord(q);
+  let hits = known(w);
+  if (!hits.length && w.length > 2) hits = ETFS.filter((e) => norm(e.name).startsWith(w));
+  const units = new Set(hits.map((e) => (/^[A-Z]+$/.test(e.ticker) ? '$' : '원')));
+  return units.size === 1 ? [...units][0] : null;
 }

@@ -1,4 +1,4 @@
-import { ETFS, knownLeverage, searchEtfs } from './etfs.js';
+import { ETFS, knownLeverage, knownUnit, searchEtfs } from './etfs.js';
 import assert from 'node:assert/strict';
 import { recovery, parseLeverage, scene, lossAfter, timesLike, addMore } from './calc.js';
 
@@ -72,6 +72,9 @@ assert.ok(searchEtfs('엔비디아').length === 6 && searchEtfs('테슬라').len
 for (const a of ['애플', '마이크로소프트', '아마존', '구글', '메타', '팔란티어', '마이크로스트래티지', '비트코인', '이더리움', '금광', '은', '천연가스', '원유', '하이닉스', '삼성전자'])
   assert.ok(searchEtfs(a).length, a);
 assert.equal(searchEtfs('NVD')[0].ticker, 'NVD');
+// 가격 단위: 미국은 달러, 국내는 원, 모르면 null
+for (const [q, want] of Object.entries({ TQQQ: '$', '122630 KODEX 레버리지': '원', 'KODEX 레버리지': '원', 곱버스: '원', 엔비디아: '$', '0193W0': '원', 'TIGER 삼성전자단일종목레버리지': '원', so: null, 삼성전자: null, '': null }))
+  assert.equal(knownUnit(q), want, q);
 const codes = ETFS.map((e) => e.ticker).filter(Boolean);
 assert.equal(new Set(codes).size, codes.length, '티커 중복');
 for (const e of ETFS) {

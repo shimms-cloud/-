@@ -24,7 +24,8 @@ h1, h2, p, ul { margin: 0; padding: 0; font-weight: 400; }
 .p-segment label:has(:checked) { background: #fff; color: #333d4b; font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .15); }
 .p-segment label:has(:focus-visible) { outline: 2px solid #3182f6; }
 .p-segment input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.p-button { height: 38px; padding: 0 16px; border-radius: 10px; font-size: 15px; font-weight: 600; background: #eceef1; color: #4e5968; white-space: nowrap; }
+.p-button { height: 38px; padding: 0 14px; border-radius: 10px; font-size: 15px; font-weight: 600; background: #eceef1; color: #4e5968; white-space: nowrap; }
+.p-button.small { height: 32px; margin: -3px -2px -3px 5px; padding: 0 12px; border-radius: 8px; font-size: 13px; }
 .p-button.primary { background: #e1edfd; color: #2272eb; }
 .p-cta { padding: 0 20px calc(20px + env(safe-area-inset-bottom)); background: #fff; }
 .p-cta button { width: 100%; height: 56px; border-radius: 16px; background: #3182f6; color: #fff; font-size: 17px; font-weight: 600; }

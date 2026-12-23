@@ -15,7 +15,7 @@ import {
 import { type ComponentProps, memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Banner } from './Banner';
 import { addMore, lossAfter, parseLeverage, recovery, scene, timesLike } from './calc.js';
-import { knownLeverage, searchEtfs } from './etfs.js';
+import { knownLeverage, knownUnit, searchEtfs } from './etfs.js';
 import { MASCOT, pct, stage } from './scene.js';
 
 const LEVERAGES = [
@@ -36,7 +36,8 @@ const UP = colors.red500; // 국내 증시 관례: 오름은 빨강, 내림은 �
 const DOWN = colors.blue500;
 const NUM = { fontVariantNumeric: 'tabular-nums', textWrap: 'balance' } as const;
 
-type Calc = { name: string; L: number; buy: number; cur: number; today?: number };
+type Unit = '$' | '원';
+type Calc = { name: string; L: number; buy: number; cur: number; today?: number; unit?: Unit }; // unit이 없으면 단위를 고르기 전 버전에서 저장한 계산이에요
 // shortcut: 최근 계산은 이 기기 localStorage에만 저장해요. 기기를 바꾸면 사라져요. 로그인을 붙이면 서버 저장으로 바꿔요.
 const loadRecent = (): Calc[] => {
   try {
@@ -47,11 +48,15 @@ const loadRecent = (): Calc[] => {
 };
 
 const signed = (x: number) => `${x >= 0 ? '+' : '−'}${pct(x, 2)}%`;
-const price = (x: number) => x.toLocaleString('en-US', { maximumFractionDigits: x >= 10000 ? 0 : 2 });
-const num = (s: string) => Number(s.replace(/,/g, ''));
+const price = (x: number, unit?: Unit) => {
+  const n = x.toLocaleString('en-US', { maximumFractionDigits: x >= 10000 ? 0 : 2 });
+  return unit === '$' ? `$${n}` : n + (unit ?? '');
+};
+const num = (s: string) => Number(s.replace(/,/g, '').replace('−', '-'));
 // 비어 있으면 아직 입력 전이라 오류가 아니에요
 const badPrice = (s: string) => s.trim() !== '' && !(num(s) > 0);
-const badPct = (s: string) => s.trim() !== '' && !Number.isFinite(num(s));
+const blankPct = (s: string) => /^\s*[-−]?\s*$/.test(s); // 부호만 눌러 둔 것도 아직 입력 전이에요
+const badPct = (s: string) => !blankPct(s) && !(num(s) > -100 && num(s) < Infinity);
 
 const levLabel = (L: number) => LEVERAGES.find(([k]) => k === String(L))?.[1];
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -60,6 +65,35 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const Field = memo(function Field({ onText, ...props }: { onText: (v: string) => void } & Omit<ComponentProps<typeof TextField>, 'variant' | 'onChange'>) {
   // TDS는 이름표 대신 예시 글자("예: 50")를 읽어 줘서, 화면 읽기 기능이 이름표를 읽게 해요
   return <TextField variant="box" labelOption="sustain" autoComplete="off" aria-label={props.label} onChange={(e) => onText(e.target.value)} {...props} />;
+});
+
+// 아이폰 숫자 키패드엔 '−'가 없어서, 버튼으로 부호를 바꿔요
+const PctField = memo(function PctField({ value, onText, ...props }: { value: string } & Omit<ComponentProps<typeof Field>, 'value'>) {
+  const flip = () => onText(/^\s*[-−]/.test(value) ? value.replace(/[-−]/, '') : `-${value}`);
+  return (
+    <Field
+      inputMode="decimal"
+      suffix="%"
+      right={
+        // 누를 때 입력칸의 키패드가 닫히지 않게 해요
+        <Button size="small" variant="weak" color="dark" aria-label={`${props.label} 부호 바꾸기`} onMouseDown={(e) => e.preventDefault()} onClick={flip}>
+          +/−
+        </Button>
+      }
+      value={value}
+      onText={onText}
+      {...props}
+    />
+  );
+});
+
+const UnitPicker = memo(function UnitPicker({ value, onChange }: { value: Unit; onChange: (v: Unit) => void }) {
+  return (
+    <SegmentedControl aria-label="가격 단위" className="unit" value={value} onChange={(v) => onChange(v as Unit)}>
+      <SegmentedControl.Item value="$">달러</SegmentedControl.Item>
+      <SegmentedControl.Item value="원">원</SegmentedControl.Item>
+    </SegmentedControl>
+  );
 });
 
 const Leverage = memo(function Leverage({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -79,7 +113,7 @@ function describe(calc: Calc, variant: number) {
   const r = recovery(calc.buy, calc.cur, calc.L);
   if (!r) return null;
   const up = calc.L > 0;
-  const base = { up, buy: calc.buy, cur: calc.cur, L: calc.L };
+  const base = { up, buy: calc.buy, cur: calc.cur, L: calc.L, unit: calc.unit };
   if ('recovered' in r)
     return { r: null, n: null, todayLine: '', big: '이미 본전 이상이에요' as ReactNode, say: '수고했어요!', sub: '내 매수가보다 지금 가격이 높아요.', svg: stage(0, 0, 0, base) };
   const { comfort, cheer } = scene(r.loss, r.under);
@@ -93,7 +127,7 @@ function describe(calc: Calc, variant: number) {
         ? ''
         : n
           ? `오늘 ${pct(calc.today)}% 올랐네요! 오늘처럼 ${n}번만 더 오르면 본전이에요.`
-          : '오늘은 쉬어 가는 날이에요. 내일 다시 영차 해 봐요.',
+          : `${calc.today < 0 ? `오늘 ${pct(calc.today)}% 내렸네요.` : '오늘은'} 쉬어 가는 날이에요. 내일 다시 영차 해 봐요.`,
     big: (
       <>
         본주가 <span style={{ color: up ? UP : DOWN }}>{`${up ? '▲' : '▼'} ${pct(r.under)}%`}</span> {up ? '오르면' : '내리면'} 본전이에요
@@ -112,6 +146,7 @@ export function App() {
   const [showHits, setShowHits] = useState(false);
   const [L, setL] = useState('');
   const autoL = useRef(false); // 배수를 이름에서 알아낸 건지(직접 고른 배수는 이름을 고쳐도 그대로 둬요)
+  const [unit, setUnit] = useState<Unit>('$');
   const [buy, setBuy] = useState('');
   const [cur, setCur] = useState('');
   const [today, setToday] = useState('');
@@ -142,6 +177,7 @@ export function App() {
   const onName = useCallback((v: string) => {
     setQ(v);
     setShowHits(true);
+    setUnit((u) => knownUnit(v) ?? u);
     const l = knownLeverage(v) ?? parseLeverage(v);
     if (l !== null && levLabel(l)) {
       setL(String(l));
@@ -168,7 +204,7 @@ export function App() {
     localStorage.setItem('recent', JSON.stringify(next));
   };
 
-  const form: Calc = { name: q.trim() || '직접 입력', L: Number(L), buy: num(buy), cur: num(cur), ...(today.trim() && { today: num(today) / 100 }) };
+  const form: Calc = { name: q.trim() || '직접 입력', L: Number(L), buy: num(buy), cur: num(cur), unit, ...(!blankPct(today) && { today: num(today) / 100 }) };
   const valid = !!L && form.buy > 0 && form.cur > 0 && !badPct(today);
   const hits = showHits ? searchEtfs(q) : [];
 
@@ -190,6 +226,7 @@ export function App() {
               key={e.ticker + e.name}
               onClick={() => {
                 setQ(e.ticker ? `${e.ticker} ${e.name}` : e.name);
+                setUnit((u) => knownUnit(e.ticker || e.name) ?? u);
                 setL(String(e.L));
                 autoL.current = true;
                 setShowHits(false);
@@ -208,6 +245,16 @@ export function App() {
         <Leverage value={L} onChange={pickL} />
       </div>
 
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 24px 0' }}>
+        <Text typography="t7" color={colors.grey600}>
+          가격 단위
+        </Text>
+        {/* TDS가 양옆에 24px씩 여백을 넣어서, 오른쪽 끝을 배수 버튼과 맞춰요 */}
+        <div style={{ flex: 'none', width: 208, marginRight: -24 }}>
+          <UnitPicker value={unit} onChange={setUnit} />
+        </div>
+      </div>
+
       {/* 꼭 넣어야 하는 두 가격은 나란히 둬서 한눈에 비교돼요. TextField 바깥 여백(20)이 가운데서 겹치지 않게 당겨요 */}
       <div style={{ display: 'flex', paddingTop: 8 }}>
         <div style={{ flex: 1, minWidth: 0, marginRight: -14 }}>
@@ -215,6 +262,7 @@ export function App() {
             label="내 매수가 (평단)"
             placeholder="예: 50"
             inputMode="decimal"
+            suffix={unit === '$' ? '달러' : '원'}
             hasError={badPrice(buy)}
             help={badPrice(buy) ? '0보다 큰 숫자만 넣어 주세요.' : undefined}
             value={buy}
@@ -226,6 +274,7 @@ export function App() {
             label="지금 가격"
             placeholder="예: 25"
             inputMode="decimal"
+            suffix={unit === '$' ? '달러' : '원'}
             hasError={badPrice(cur)}
             help={badPrice(cur) ? '0보다 큰 숫자만 넣어 주세요.' : undefined}
             value={cur}
@@ -233,13 +282,11 @@ export function App() {
           />
         </div>
       </div>
-      <Field
+      <PctField
         label="오늘 ETF 등락률 (선택)"
         placeholder="예: 3.2"
-        inputMode="decimal"
-        suffix="%"
         hasError={badPct(today)}
-        help={badPct(today) ? '숫자만 넣어 주세요. 예: 3.2' : '넣으면 오늘처럼 몇 번 더 오르면 본전인지 알려 드려요.'}
+        help={badPct(today) ? '−100보다 큰 숫자만 넣어 주세요. 예: 3.2, −3.2' : '넣으면 오늘처럼 몇 번 더 오르면 본전인지 알려 드려요.'}
         value={today}
         onText={setToday}
       />
@@ -257,13 +304,14 @@ export function App() {
                 onClick={() => {
                   setQ(p.name === '직접 입력' ? '' : p.name);
                   pickL(String(p.L));
+                  setUnit((u) => p.unit ?? knownUnit(p.name) ?? u);
                   setBuy(String(p.buy));
                   setCur(String(p.cur));
                   setToday(p.today === undefined ? '' : String(+(p.today * 100).toFixed(2)));
                   run(p);
                 }}
               >
-                {`${p.name === '직접 입력' ? levLabel(p.L) : p.name.split(' ')[0]} ${p.buy.toLocaleString()}→${p.cur.toLocaleString()}`}
+                {`${p.name === '직접 입력' ? levLabel(p.L) : p.name.split(' ')[0]} ${price(p.buy, p.unit)}→${price(p.cur, p.unit)}`}
               </Button>
             ))}
           </div>
@@ -297,7 +345,7 @@ export function App() {
 const ResultCard = memo(function ResultCard({ calc, view }: { calc: Calc; view: View }) {
   const [move, setMove] = useState(calc.L > 0 ? '10' : '-10'); // 인버스는 본주가 내려야 회복해요
   const { r } = view;
-  const x = Number(move) / 100;
+  const x = blankPct(move) ? 0 : num(move) / 100;
   const after = lossAfter(calc.buy, calc.cur, calc.L, x);
   const now = calc.cur / calc.buy - 1;
   return (
@@ -344,9 +392,8 @@ const ResultCard = memo(function ResultCard({ calc, view }: { calc: Calc; view: 
           본주가 이만큼 움직이면 내 손익은?
         </Text>
         <div style={{ margin: '0 -20px' }}>
-          <Field label="본주 변화" inputMode="decimal" suffix="%" value={move} onText={setMove} />
+          <PctField label="본주 변화" value={move} onText={setMove} />
         </div>
-        {/* 아이폰 숫자 키패드엔 '−'가 없어서, 인버스용 음수는 버튼으로도 넣을 수 있게 해요 */}
         <div style={{ display: 'flex', gap: 8, margin: '4px 0 12px' }}>
           {['-10', '-5', '5', '10'].map((v) => (
             <Button key={v} size="medium" variant="weak" color={v === move ? 'primary' : 'dark'} onClick={() => setMove(v)}>
@@ -385,9 +432,9 @@ function AddMore({ calc }: { calc: Calc }) {
   const up = calc.L > 0;
   const need = (v: number) => `${up ? '▲' : '▼'} ${pct(v)}%`;
   const rows = m && [
-    ['평단', price(calc.buy), price(m.avg)],
+    ['평단', price(calc.buy, calc.unit), price(m.avg, calc.unit)],
     ['본전까지 본주가', need(m.before), need(m.after)],
-    [`본주가 10% 더 ${up ? '내리면' : '오르면'} 손실 금액`, price(m.riskBefore), price(m.riskAfter)],
+    [`본주가 10% 더 ${up ? '내리면' : '오르면'} 손실 금액`, price(m.riskBefore, calc.unit), price(m.riskAfter, calc.unit)],
   ];
   const field = (label: string, value: string, onText: (v: string) => void) => (
     <Field

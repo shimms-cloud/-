@@ -26,13 +26,13 @@ export const Top = ({ title, subtitleBottom }: { title: ReactNode; subtitleBotto
 Top.TitleParagraph = ({ children }: Box & { size?: number }) => <h1>{children}</h1>;
 Top.SubtitleParagraph = ({ children }: Box) => <p>{children}</p>;
 
-type FieldProps = Omit<ComponentProps<'input'>, 'suffix'> & { label?: string; help?: ReactNode; hasError?: boolean; suffix?: string; variant?: string; labelOption?: string };
-export function TextField({ label, help, hasError, suffix, variant: _v, labelOption: _l, ...input }: FieldProps) {
+type FieldProps = Omit<ComponentProps<'input'>, 'suffix'> & { label?: string; help?: ReactNode; hasError?: boolean; suffix?: string; right?: ReactNode; variant?: string; labelOption?: string };
+export function TextField({ label, help, hasError, suffix, right, variant: _v, labelOption: _l, ...input }: FieldProps) {
   const id = useId();
   return (
     <div className={hasError ? 'p-field error' : 'p-field'}>
       <label htmlFor={id}>{label}</label>
-      <div className="box"><input id={id} aria-invalid={hasError} aria-describedby={help ? id + 'h' : undefined} {...input} />{suffix && <span>{suffix}</span>}</div>
+      <div className="box"><input id={id} aria-invalid={hasError} aria-describedby={help ? id + 'h' : undefined} {...input} />{suffix && <span>{suffix}</span>}{right}</div>
       {help && <p id={id + 'h'}>{help}</p>}
     </div>
   );
@@ -53,7 +53,7 @@ SegmentedControl.Item = ({ value, name, checked = false, onPick, children }: Ite
 );
 
 type ButtonProps = ComponentProps<'button'> & { size?: string; variant?: string };
-export const Button = ({ size: _s, variant: _v, color, ...rest }: ButtonProps) => <button type="button" className={`p-button ${color}`} {...rest} />;
+export const Button = ({ size, variant: _v, color, ...rest }: ButtonProps) => <button type="button" className={`p-button ${color} ${size}`} {...rest} />;
 export const FixedBottomCTA = (props: ComponentProps<'button'>) => <div className="p-cta fixed"><button type="button" {...props} /></div>;
 
 export const List = ({ children }: Box) => <ul className="p-list">{children}</ul>;
