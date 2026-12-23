@@ -19,11 +19,11 @@ import { knownLeverage, knownUnit, searchEtfs } from './etfs.js';
 import { MASCOT, pct, stage } from './scene.js';
 
 const LEVERAGES = [
-  ['3', '3배'],
-  ['2', '2배'],
-  ['-1', '−1배'],
-  ['-2', '−2배'],
   ['-3', '−3배'],
+  ['-2', '−2배'],
+  ['-1', '−1배'],
+  ['2', '2배'],
+  ['3', '3배'],
 ];
 const COMFORT = [
   ['괜찮아요', '같이 숫자부터 차근차근 확인해 봐요.'],
