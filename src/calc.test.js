@@ -1,6 +1,6 @@
 import { ETFS, knownLeverage, knownUnit, searchEtfs } from './etfs.js';
 import assert from 'node:assert/strict';
-import { recovery, parseLeverage, scene, lossAfter, timesLike, addMore } from './calc.js';
+import { recovery, parseLeverage, scene, lossAfter, timesLike, addMore, swing, swingKeep } from './calc.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 
@@ -56,6 +56,22 @@ assert.ok(inv.after < 0 && inv.after > inv.before && inv.riskAfter > inv.riskBef
 assert.equal(addMore(25, 50, 2, 10, 10), null);
 assert.equal(addMore(50, 25, 2, 10, 0), null);
 assert.equal(addMore(50, 25, 2, NaN, 10), null);
+
+// 올랐다 내렸다: 본주 +10% → −10%는 −1%인데, L배 ETF는 −L²%예요
+for (const L of [3, 2, -1, -2, -3]) {
+  const w = swing(L, [0.1, -0.1]);
+  near(w.under, -0.01);
+  near(w.etf, -L * L * 0.01);
+  assert.ok(w.steady > w.etf, `${L}배는 오르내리면 더 낮아야 해요`);
+  const same = swing(L, [0.02, 0.02, 0.02]); // 고르게 움직이면 깎이지 않아요
+  near(same.steady, same.etf);
+  assert.ok(swingKeep(L, 0.02, 60) < 1 && swingKeep(L, 0, 60) === 1);
+  // 본주가 오르내리면 recovery()가 말한 만큼 움직여도 본전에 못 닿아요 → 그래서 화면에 '최소'라고 써요
+  const { under } = recovery(100, 70, L);
+  const day = Math.sqrt(1 + under);
+  assert.ok(70 * (1 + swing(L, [day * 1.05 - 1, day / 1.05 - 1]).etf) < 100);
+}
+near(swing(3, [-0.5, 0.5]).etf, -1); // 하루에 다 잃으면 되살아나지 않아요
 
 // 종목 자동 파악
 const tickers = (q) => searchEtfs(q).map((e) => e.ticker).join();

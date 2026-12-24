@@ -35,6 +35,18 @@ export function lossAfter(buy, cur, L, x) {
   return (cur * (1 + x) ** L) / buy - 1;
 }
 
+// 하루하루 본주가 steps(예: [0.1, -0.1])만큼 움직였을 때의 누적 변화. steady는 같은 날수 동안 고르게 움직여 같은 곳에 닿았을 때의 ETF.
+// ETF는 매일 L배로 움직여서, 도착한 곳이 같아도 오르내릴수록 steady보다 낮아져요. 하루에 다 잃으면 0에서 멈춰요.
+export function swing(L, steps) {
+  const under = steps.reduce((p, d) => p * (1 + d), 1);
+  const etf = steps.reduce((p, d) => p * Math.max(0, 1 + L * d), 1);
+  const even = under ** (1 / steps.length) - 1;
+  return { under: under - 1, etf: etf - 1, steady: Math.max(0, 1 + L * even) ** steps.length - 1 };
+}
+
+// 매일 vol(예: 0.02)쯤 출렁이며 days일을 보내면 ETF에 남는 비율. 1보다 작은 만큼이 출렁임으로 깎인 몫이에요.
+export const swingKeep = (L, vol, days) => Math.exp((-L * (L - 1) * vol * vol * days) / 2);
+
 // 오늘 ETF가 d(예: 0.032 = +3.2%)만큼 올랐을 때, 같은 상승이 몇 번 더 있어야 매수가에 닿는지. 오르지 않았거나 이미 본전이면 null.
 export function timesLike(buy, cur, d) {
   if (!(buy > cur && cur > 0 && d > 0)) return null;

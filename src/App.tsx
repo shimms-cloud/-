@@ -14,7 +14,7 @@ import {
 } from '@toss/tds-mobile';
 import { type ComponentProps, memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Banner } from './Banner';
-import { addMore, lossAfter, parseLeverage, recovery, scene, timesLike } from './calc.js';
+import { addMore, lossAfter, parseLeverage, recovery, scene, swing, swingKeep, timesLike } from './calc.js';
 import { knownLeverage, knownUnit, searchEtfs } from './etfs.js';
 import { MASCOT, pct, stage } from './scene.js';
 
@@ -115,13 +115,14 @@ function describe(calc: Calc, variant: number) {
   const up = calc.L > 0;
   const base = { up, buy: calc.buy, cur: calc.cur, L: calc.L, unit: calc.unit };
   if ('recovered' in r)
-    return { r: null, n: null, todayLine: '', big: '이미 본전 이상이에요' as ReactNode, say: '수고했어요!', sub: '내 매수가보다 지금 가격이 높아요.', svg: stage(0, 0, 0, base) };
+    return { r: null, n: null, up, todayLine: '', big: '이미 본전 이상이에요' as ReactNode, say: '수고했어요!', sub: '내 매수가보다 지금 가격이 높아요.', svg: stage(0, 0, 0, base) };
   const { comfort, cheer } = scene(r.loss, r.under);
   // 오늘 등락률을 넣었으면 '오늘처럼 몇 번 더' 문구를 만들어요
   const n = calc.today === undefined ? null : timesLike(calc.buy, calc.cur, calc.today);
   return {
     r,
     n,
+    up,
     todayLine:
       calc.today === undefined
         ? ''
@@ -130,7 +131,7 @@ function describe(calc: Calc, variant: number) {
           : `${calc.today < 0 ? `오늘 ${pct(calc.today)}% 내렸네요.` : '오늘은'} 쉬어 가는 날이에요. 내일 다시 영차 해 봐요.`,
     big: (
       <>
-        본주가 <span style={{ color: up ? UP : DOWN }}>{`${up ? '▲' : '▼'} ${pct(r.under)}%`}</span> {up ? '오르면' : '내리면'} 본전이에요
+        본주가 최소 <span style={{ color: up ? UP : DOWN }}>{`${up ? '▲' : '▼'} ${pct(r.under)}%`}</span> {up ? '올라야' : '내려야'} 본전이에요
       </>
     ) as ReactNode,
     say: COMFORT[comfort][0],
@@ -348,6 +349,7 @@ const ResultCard = memo(function ResultCard({ calc, view }: { calc: Calc; view: 
   const x = blankPct(move) ? 0 : num(move) / 100;
   const after = lossAfter(calc.buy, calc.cur, calc.L, x);
   const now = calc.cur / calc.buy - 1;
+  const up = calc.L > 0;
   return (
     <div style={{ margin: '24px 24px 0', padding: 20, borderRadius: 16, background: colors.grey50 }}>
       <Text typography="t7" display="block" color={colors.grey600}>
@@ -381,8 +383,8 @@ const ResultCard = memo(function ResultCard({ calc, view }: { calc: Calc; view: 
               {view.todayLine}
             </Text>
           )}
-          <Text typography="t7" color={colors.grey600} style={{ marginTop: 8 }}>
-            본주가 매일 고르게 움직일 때의 최소 기준이에요. 오르내림이 크면 이보다 더 움직여야 본전이에요.
+          <Text typography="t6" color={colors.grey700} style={{ marginTop: 8 }}>
+            {`한 방향으로 꾸준히 ${up ? '오를' : '내릴'} 때의 숫자예요. 올랐다 내렸다 하면 이만큼 ${up ? '올라도' : '내려도'} 아직 손해예요.`}
           </Text>
         </>
       )}
@@ -413,16 +415,92 @@ const ResultCard = memo(function ResultCard({ calc, view }: { calc: Calc; view: 
             <Text typography="t7" color={colors.grey600} style={{ marginTop: 4 }}>
               {`매수가 기준으로 ${after - now >= 0 ? '+' : '−'}${pct(after - now, 2)}%p 바뀌어요. ETF는 ${signed(
                 (1 + x) ** calc.L - 1,
-              )} 움직여요.`}
+              )} 움직여요. 꾸준히 움직일 때의 숫자라, 오르내리면 이보다 낮아져요.`}
             </Text>
           </>
         )}
       </div>
 
+      <Swing key={`${calc.L} ${calc.cur} ${calc.buy}`} calc={calc} />
+
       {r && <AddMore key={calc.name} calc={calc} />}
     </div>
   );
 });
+
+// "본주가 올랐는데 왜 손해죠?"에 답해요. 하루씩 넣을 때마다 본주와 내 ETF가 얼마나 벌어지는지 바로 보여 줘요.
+const VOL = 0.02;
+const DAYS = 60;
+function Swing({ calc: { L, buy, cur } }: { calc: Calc }) {
+  const [steps, setSteps] = useState([10, -10]);
+  const [day, setDay] = useState('10');
+  const r = recovery(buy, cur, L);
+  const up = L > 0;
+  const s = steps.length ? swing(L, steps.map((d) => d / 100)) : null;
+  const lost = s ? s.steady - s.etf : 0;
+  const keep = swingKeep(L, VOL, DAYS);
+  const bad = blankPct(day) || badPct(day);
+  const rows = s && [
+    ['본주', signed(s.under)],
+    ['내 ETF', signed(s.etf)],
+    ['내 손익', `${signed(cur / buy - 1)} → ${signed((cur * (1 + s.etf)) / buy - 1)}`],
+  ];
+  return (
+    <div style={{ marginTop: 28 }}>
+      <Text typography="t5" fontWeight="bold" color={colors.grey900}>
+        {`본주가 ${up ? '올랐는데' : '내렸는데'} 왜 아직 손해죠?`}
+      </Text>
+      <Text typography="t6" color={colors.grey700} style={{ marginTop: 8 }}>
+        {`이 ETF는 본주의 하루 움직임을 ${up ? '' : '거꾸로 '}${Math.abs(L)}배로 따라가요. 그래서 올랐다 내렸다 할 때마다 조금씩 깎여요.`}
+      </Text>
+      {r?.under !== undefined && (
+        <Text typography="t6" color={colors.grey700} style={{ marginTop: 8, ...NUM }}>
+          {`예를 들어 매일 ${VOL * 100}%쯤 출렁이며 석 달이 지나면, 본주가 ${pct(r.under)}% ${up ? '올라도' : '내려도'} 내 손익은 ${signed(keep - 1)}\u2060예요. 본전이 되려면 ${pct(
+            (buy / cur / keep) ** (1 / L) - 1,
+          )}% ${up ? '올라야' : '내려야'} 해요.`}
+        </Text>
+      )}
+
+      <Text typography="t6" fontWeight="bold" display="block" color={colors.grey900} style={{ marginTop: 20 }}>
+        하루씩 넣어서 확인해 보세요
+      </Text>
+      <div style={{ margin: '0 -20px' }}>
+        <PctField label="본주의 하루 움직임" hasError={badPct(day)} help={badPct(day) ? '−100보다 큰 숫자만 넣어 주세요.' : undefined} value={day} onText={setDay} />
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '4px 0 12px' }}>
+        <Button size="medium" variant="weak" disabled={bad || steps.length >= 60} onClick={() => setSteps([...steps, num(day)])}>
+          하루 더하기
+        </Button>
+        <Button size="medium" variant="weak" color="dark" disabled={!steps.length} onClick={() => setSteps(steps.slice(0, -1))}>
+          빼기
+        </Button>
+        <Button size="medium" variant="weak" color="dark" disabled={!steps.length} onClick={() => setSteps([])}>
+          비우기
+        </Button>
+      </div>
+      <div aria-live="polite">
+        <Text typography="t7" display="block" color={colors.grey600} style={NUM}>
+          {s ? `${steps.length}일: ${steps.map((d) => `${d < 0 ? '−' : '+'}${Math.abs(d)}%`).join(' → ')}` : '하루 움직임을 넣고 하루 더하기를 눌러 주세요.'}
+        </Text>
+        {rows?.map(([label, value]) => (
+          <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 8 }}>
+            <Text typography="t6" color={colors.grey700}>
+              {label}
+            </Text>
+            <Text typography="t6" fontWeight="bold" color={colors.grey900} style={NUM}>
+              {value}
+            </Text>
+          </div>
+        ))}
+        {s && lost >= 0.00005 && (
+          <Text typography="t6" fontWeight="bold" color={DOWN} style={{ marginTop: 12, ...NUM }}>
+            {`본주가 같은 곳까지 꾸준히 갔다면 ETF는 ${signed(s.steady)}\u2060예요. 오르내려서 ${pct(lost, 2)}%p 깎였어요.`}
+          </Text>
+        )}
+      </div>
+    </div>
+  );
+}
 
 // 물타기 계산. 심사 원칙: 추천·응원 문구 없이, 줄어드는 숫자와 커지는 손실을 같은 크기로 나란히 보여 줘요.
 function AddMore({ calc }: { calc: Calc }) {
@@ -507,6 +585,11 @@ const ResultSheet = memo(function ResultSheet({ open, view, runs, onClose }: { o
         <Text typography="t6" color={colors.grey700}>
           {view.sub}
         </Text>
+        {view.r && (
+          <Text typography="t7" color={colors.grey600} style={{ marginTop: 6 }}>
+            {view.up ? '올랐다 내렸다 하면 아래 숫자보다 더 올라야 본전이에요.' : '올랐다 내렸다 하면 아래 숫자보다 더 내려야 본전이에요.'}
+          </Text>
+        )}
         {view.todayLine && (
           <div className="sheet-today">
             <Text typography="t6" fontWeight="bold" color={view.n ? UP : colors.grey800} style={{ marginTop: 6, ...NUM }}>

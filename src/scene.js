@@ -183,7 +183,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
   const recOpacity = { happy: 1, strain: 0.95, gloomy: 0.6, down: 0.45 }[m];
   const flagAt = recovered ? 0.9 : 1.1 + recDur;
   // 본주가 오를지 내릴지 말로 적어요(“본주 −25%” 같은 부호만으로는 헷갈려요)
-  const verb = up ? '오르면' : '내리면';
+  const verb = up ? '오르면' : '내리면', must = up ? '올라야' : '내려야';
   const needColor = up ? RED : BLUE; // 본주가 움직일 방향 색. ETF 회복선은 늘 오르니 빨강이에요.
   // 본주 10% 지점 표시(본전까지 15%보다 멀 때만)
   const tickT = 0.1 / (Math.abs(need) || 1), tickPr = cur * (1 + (up ? 0.1 : -0.1)) ** L;
@@ -291,12 +291,12 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     fig = [rainy, blanket, night, hug][((variant % 4) + 4) % 4]();
   }
 
-  return `<svg viewBox="0 0 320 ${g}" font-family="Jua, 'Toss Product Sans', sans-serif" style="display:block;width:100%" role="img" aria-label="${recovered ? `매수가 ${fmt(buy)}보다 지금 가격 ${fmt(cur)}이 높아요` : `매수가 ${fmt(buy)}에서 ${fmt(cur)}로 ${pct(loss)}% 떨어졌고, 본주가 ${pct(need)}% ${verb} 본전이에요`}">
+  return `<svg viewBox="0 0 320 ${g}" font-family="Jua, 'Toss Product Sans', sans-serif" style="display:block;width:100%" role="img" aria-label="${recovered ? `매수가 ${fmt(buy)}보다 지금 가격 ${fmt(cur)}이 높아요` : `매수가 ${fmt(buy)}에서 ${fmt(cur)}로 ${pct(loss)}% 떨어졌고, 본주가 최소 ${pct(need)}% ${must} 본전이에요`}">
   ${sad ? `<rect width="320" height="${g}" rx="16" fill="${m === 'down' ? '#E5E8EB' : '#F2F4F6'}" opacity="0"><animate attributeName="opacity" values="0;1" dur="1s" begin="1s" fill="freeze"/></rect>` : ''}
   ${recovered ? '' : `<g>
     <rect x="${X0}" y="6" width="${up ? 232 : 220}" height="22" rx="11" fill="${up ? '#FFEEEE' : '#E8F3FF'}"/>
     <text x="${X0 + 10}" y="21.5" font-size="12" fill="${needColor}">${up ? '레버리지 · 본주가 ▲ 올라야 내 ETF가 올라요' : '인버스 · 본주가 ▼ 내려야 내 ETF가 올라요'}</text></g>
-  <g opacity="0">${hidden(1.1 + recDur * 0.5)}<text x="${X0}" y="54" font-size="18" fill="#333D4B">본주가 <tspan fill="${needColor}">${up ? '▲' : '▼'} ${pct(need)}%</tspan> ${verb} 본전</text></g>`}
+  <g opacity="0">${hidden(1.1 + recDur * 0.5)}<text x="${X0}" y="54" font-size="18" fill="#333D4B">본주가 최소 <tspan fill="${needColor}">${up ? '▲' : '▼'} ${pct(need)}%</tspan> ${must} 본전</text></g>`}
   <g>
     <animateTransform attributeName="transform" type="translate" values="0 0;-4 2;4 -2;-2 1;0 0" dur=".32s" begin=".7s" fill="freeze"/>
     <path d="M${X0} ${yb.toFixed(1)} H${X1}" stroke="#C9CED6" stroke-width="1.5" stroke-dasharray="4 4"/>
