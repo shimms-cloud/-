@@ -6,7 +6,7 @@ const text = (p) => p.innerText('#view'), go = (p, h) => p.evaluate((x) => { loc
 const has = (p, t) => p.waitForFunction((x) => document.querySelector('#view').innerText.includes(x), t).catch(async () => { throw Error(`없음: ${t} / ${(await text(p)).slice(0, 300)}`); });
 const gone = (p, t) => p.waitForFunction((x) => !document.querySelector('#view').innerText.includes(x), t);
 const day = async (p, t) => { await go(p, 'cal'); await has(p, t); }; // 홈에서는 작은 지출이 한 줄로 접힌다
-const PART = process.argv[2]; // main, merge, part, more는 동시에 돌릴 수 있다. full은 자리를 다 채우므로 마지막에 혼자 돌린다
+const PART = process.argv[2]; // 네 부분은 동시에 돌릴 수 있다
 const say = (t) => console.log('ok', t);
 
 (async () => {
@@ -68,7 +68,9 @@ const say = (t) => console.log('ok', t);
     await go(E, 'chat'); await E.fill('#msg', '잘 지내'); await E.press('#msg', 'Enter'); await E.waitForSelector('#msgs >> text=잘 지내');
     // 내려받은 파일을 다른 프로그램으로 풀어본다
     const zipOf = async (p) => { const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=archive]')]); return JSON.parse(execFileSync('python3', ['-c', 'import sys,zipfile,json;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(json.dumps({n:(z.read(n).decode("utf-8-sig") if n.endswith("csv") else z.read(n)[:3].hex()) for n in z.namelist()}))', await d.path()]).toString()); };
-    await go(E, 'more'); const got = await zipOf(E), n = Object.keys(got).find((x) => x.startsWith('사진/')); assert(/붕어빵/.test(got['기록.csv']) && /하나비밀/.test(got['기록.csv']) && !/두리비밀/.test(got['기록.csv']) && /잘 지내/.test(got['채팅.csv']) && got[n] === 'ffd8ff' && got['기록.csv'].includes(n.slice(3)), JSON.stringify(got)); say('기록, 채팅, 사진 내려받기');
+    await go(E, 'more'); const got = await zipOf(E), n = Object.keys(got).find((x) => x.startsWith('사진/')); assert(/붕어빵/.test(got['기록.csv']) && /하나비밀/.test(got['기록.csv']) && !/두리비밀/.test(got['기록.csv']) && /잘 지내/.test(got['채팅.csv']) && got[n] === 'ffd8ff' && got['기록.csv'].includes(n.slice(3)), JSON.stringify(got)); // 사진이 많으면 나눠 읽는다. 복사본은 암호가 맞지 않아 못 연 개수로 세어진다.
+    const [p0] = (await adm(`/couples/${id}/photos`)).documents; await Promise.all(Array.from({ length: 95 }, (_, i) => adm(`/couples/${id}/photos/${i % 2 ? 'a' : 'z'}${i}`, { method: 'PATCH', body: JSON.stringify({ fields: p0.fields }) })));
+    await Promise.all([E.waitForSelector('#toast:has-text("사진 1장을 담았어요. 95개는 열지 못해")'), zipOf(E)]); say('기록, 채팅, 사진 내려받기');
     // 끊기, 보기만, 되돌리기
     await E.click('text=연결 끊기'); await sure(E, '연결 끊기'); await has(E, '연결을 끊었어요.'); await go(F, 'home'); await has(F, '하나님이 연결을 끊었어요'); await has(F, '30일 뒤에'); await shot(F, 'ended');
     await F.click('[aria-label="쓴 돈 적기"]'); await F.waitForSelector('#toast:has-text("보기와 내려받기만")'); assert(!await F.isVisible('#sheet')); await F.click('.rc:has-text("붕어빵")'); await F.fill('[name=amount]', '1'); await F.click('text=저장하기'); await F.waitForSelector('#toast:has-text("보기와 내려받기만")'); await shut(F); await has(F, '8,000원');
@@ -87,11 +89,6 @@ const say = (t) => console.log('ok', t);
     await adm(`/couples/${id2}?updateMask.fieldPaths=ended`, { method: 'PATCH', body: JSON.stringify({ fields: { ended: { timestampValue: new Date(Date.now() - 31 * 864e5).toISOString() } } }) });
     await K.waitForSelector('#make', { timeout: 15000 }); assert((await adm(`/couples/${id2}`)).error); assert(!(await adm(`/couples/${id2}/tx`)).documents); await G.goto(U); await G.waitForSelector('#make', { timeout: 15000 }); say('30일이 지나면 모두 지움');
   };
-  const full = async () => {
-    await adm('/app/count?updateMask.fieldPaths=n', { method: 'PATCH', body: JSON.stringify({ fields: { n: { integerValue: '50' } } }) });
-    const Z = await open('userz'); await Z.fill('#join-name', '지'); await Z.check('[name=age]'); await Z.click('#make'); await Z.waitForSelector('#toast:has-text("자리가 모두")'); assert(await Z.isVisible('#join-name')); say('가득 찼을 때 안내');
-  };
-  if (PART === 'full') { await full(); return b.close(); }
   const more = async () => {
     // 카톡과 아이폰에서 연 초대 링크
     const link0 = `join-ABCDEFGHJK-${'k'.repeat(43)}`, ip = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1';
@@ -110,11 +107,9 @@ const say = (t) => console.log('ok', t);
     await M.click(`text=${d.getFullYear()}년 결산`); await M.waitForFunction(() => { const x = document.querySelector('#cardout'); return document.querySelector('#cardwait').textContent === '' && x.getContext('2d').getImageData(540, 300, 1, 1).data.slice(0, 3).join() !== '255,255,255'; }); await M.waitForTimeout(300); await shot(M, 'year');
     const [dl] = await Promise.all([M.waitForEvent('download'), M.click('text=이미지로 내보내기')]); assert.equal(dl.suggestedFilename(), `두주머니-${d.getFullYear()}.jpg`); if (process.env.SHOTS) await dl.saveAs(`${process.env.SHOTS}/year.jpg`); await shut(M); say('필요한 달만 읽기, 한 해 결산');
     // 다른 달을 보면서 되살려도 그 달에 걸린 사진을 잃지 않는다
-    const id = await book(M), pics = async () => Number((await adm(`/couples/${id}`)).fields.pics.integerValue), until = async (n) => { for (let i = 0; i < 40 && await pics() !== n; i++) await M.waitForTimeout(100); assert.equal(await pics(), n); };
+    const id = await book(M), pics = async () => ((await adm(`/couples/${id}/photos`)).documents ?? []).length, until = async (n) => { for (let i = 0; i < 40 && await pics() !== n; i++) await M.waitForTimeout(100); assert.equal(await pics(), n); };
     const put = async () => { await M.setInputFiles('#slots [data-photo^="20"]', PIC); await M.waitForSelector('#toast:has-text("화면에 걸었어요")'); };
-    await go(M, 'cal'); await M.click('[data-act=photos]'); await put(); await M.waitForSelector('#slots img'); await until(2); await put(); await until(3); await shut(M); await M.reload(); await M.waitForSelector('.cal'); await M.click('[aria-label="이전 달"]'); await M.reload(); await go(M, 'trash'); await M.click('[aria-label$="사진 되살리기"]'); await until(4); await has(M, '월 사진'); say('사진 수, 되살릴 때 걸린 사진 지키기');
-    // 사진이 가득 찼을 때
-    await adm(`/couples/${id}?updateMask.fieldPaths=pics`, { method: 'PATCH', body: JSON.stringify({ fields: { pics: { integerValue: '200' } } }) }); await go(M, 'cal'); await M.click('[data-act=photos]'); await has(M, '일').catch(() => {}); await M.waitForSelector('#sheet:has-text("200장 중 200장")'); await M.setInputFiles('[data-photo=bg]', PIC); await M.waitForSelector('#toast:has-text("200장까지")'); say('사진이 가득 찼을 때 안내');
+    await go(M, 'cal'); await M.click('[data-act=photos]'); await put(); await M.waitForSelector('#slots img'); await until(2); await put(); await until(3); await shut(M); await M.reload(); await M.waitForSelector('.cal'); await M.click('[aria-label="이전 달"]'); await M.reload(); await go(M, 'trash'); await M.click('[aria-label$="사진 되살리기"]'); await until(4); await has(M, '월 사진'); say('되살릴 때 걸린 사진 지키기');
   };
   if (PART === 'more') { await more(); return b.close(); }
   if (PART === 'part') { await part(); return b.close(); }
@@ -143,7 +138,7 @@ const say = (t) => console.log('ok', t);
   const id = await book(A); let all = JSON.stringify(await adm(`/couples/${id}`)) + JSON.stringify(await adm('/users'));
   for (const k of ['tx', 'photos', 'chat', 'plans', 'closes']) all += JSON.stringify(await adm(`/couples/${id}/${k}`));
   const bytes = [...all.matchAll(/"bytesValue":"([^"]+)"/g)].map((m) => Buffer.from(m[1], 'base64')), dump = all + Buffer.concat(bytes).toString('latin1') + Buffer.concat(bytes).toString();
-  for (const w of ['저녁', '비밀선물', '77000', '30000', '붕어빵', '맛있었어', '오늘 뭐', '최고', codeA, codeA.replaceAll(' ', ''), l2.split('-').pop(), 'JFIF']) assert(!dump.includes(w), `서버에 보임: ${w}`);
+  for (const w of ['저녁', '비밀선물', '77000', '30000', '붕어빵', '맛있었어', '오늘 뭐', '최고', codeA, codeA.replaceAll(' ', ''), l2.slice(-43), 'JFIF']) assert(!dump.includes(w), `서버에 보임: ${w}`);
   assert(bytes.length > 8); say(`서버에는 잠긴 값만 ${bytes.length}개`);
 
   // 휴지통

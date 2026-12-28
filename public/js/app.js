@@ -84,32 +84,32 @@ function clearError(form) {
   form.querySelectorAll('[aria-invalid]').forEach((i) => { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); });
 }
 const need = (d, ...rules) => { for (const [at, ok, msg] of rules) if (!ok) return { at, msg }; };
-const ERR = { 'permission-denied': '들어갈 수 없어요. 초대가 끝났거나 이미 둘이 쓰는 가계부예요. 새 링크를 받아주세요.', 'photos-full': `사진은 둘이 합쳐 ${c.MAX_PHOTOS}장까지 올릴 수 있어요. 안 쓰는 사진을 지우면 30일 뒤 휴지통에서 빠지면서 자리가 나요.`, full: '지금은 새 가계부를 만들 수 없어요. 준비한 자리가 모두 찼을 수 있어요. 받은 초대 링크로는 들어갈 수 있어요.', 'own-code': '내가 만든 링크예요. 상대방에게 보내주세요.', paired: '이미 둘이 쓰는 가계부가 있어서 들어갈 수 없어요.', 'bad-photo': '이 사진은 열 수 없어요. 다른 사진을 골라주세요.', 'bad-code': '초대 링크가 취소됐거나 기간이 지났어요. 새 링크를 받아주세요.', frozen: '연결을 끊은 가계부라 보기와 내려받기만 돼요.', 'auth/popup-closed-by-user': '본인 확인을 취소했어요. 아무것도 지우지 않았어요.', 'auth/user-mismatch': '지금 로그인한 계정과 달라요. 같은 계정을 골라주세요.', 'auth/popup-blocked': '팝업이 막혀 본인 확인을 못 했어요. 팝업을 허용한 뒤 다시 해주세요.', refused: '상대방이 거절했거나 초대를 취소했어요.', 'bad-recovery': '복구 코드가 맞지 않아요. 20자리를 다시 확인해주세요.', 'bad-rescue': '이 가계부의 링크가 아니에요. 상대방에게 새로 받아주세요.', 'no-storage': '이 브라우저는 열쇠를 저장할 수 없어요. 시크릿 창이 아닌 Safari나 Chrome에서 열어주세요.', offline: '인터넷에 연결된 뒤 다시 눌러주세요.',
+const ERR = { 'permission-denied': '들어갈 수 없어요. 초대가 끝났거나 이미 둘이 쓰는 가계부예요. 새 링크를 받아주세요.', 'own-code': '내가 만든 링크예요. 상대방에게 보내주세요.', paired: '이미 둘이 쓰는 가계부가 있어서 들어갈 수 없어요.', 'bad-photo': '이 사진은 열 수 없어요. 다른 사진을 골라주세요.', 'bad-code': '초대 링크가 취소됐거나 기간이 지났어요. 새 링크를 받아주세요.', frozen: '연결을 끊은 가계부라 보기와 내려받기만 돼요.', 'auth/popup-closed-by-user': '본인 확인을 취소했어요. 아무것도 지우지 않았어요.', 'auth/user-mismatch': '지금 로그인한 계정과 달라요. 같은 계정을 골라주세요.', 'auth/popup-blocked': '팝업이 막혀 본인 확인을 못 했어요. 팝업을 허용한 뒤 다시 해주세요.', refused: '상대방이 거절했거나 초대를 취소했어요.', 'bad-recovery': '복구 코드가 맞지 않아요. 20자리를 다시 확인해주세요.', 'bad-rescue': '이 가계부의 링크가 아니에요. 상대방에게 새로 받아주세요.', 'no-storage': '이 브라우저는 열쇠를 저장할 수 없어요. 시크릿 창이 아닌 Safari나 Chrome에서 열어주세요.', offline: '인터넷에 연결된 뒤 다시 눌러주세요.',
   unavailable: '인터넷 연결을 확인해주세요.', 'auth/unauthorized-domain': '이 주소는 로그인 허용 목록에 없어요. Firebase 인증 설정에 추가해주세요.', 'auth/operation-not-allowed': 'Firebase 인증 설정에서 Google 로그인을 켜주세요.', 'auth/configuration-not-found': 'Firebase에서 인증을 먼저 시작해주세요.' };
 const fail = (e) => toast(ERR[e?.code] ?? ERR[e?.message] ?? `저장하거나 불러오지 못했어요 (${e?.code ?? '알 수 없는 오류'})`);
 
 // ---------- 사진 ----------
-// 무료 저장 공간에 오래 담기도록 긴 쪽 1080px, 150KB 아래로 줄인다.
+// 문서 하나에 1MB까지만 담겨서 긴 쪽 1600px, 500KB 아래로 줄인다.
 async function shrink(file) {
   const url = URL.createObjectURL(file), im = new Image();
   try { im.src = url; await im.decode(); } catch { throw new Error('bad-photo'); } finally { URL.revokeObjectURL(url); }
   const cv = document.createElement('canvas');
-  for (let size = 1080, q = 0.8; ; q > 0.55 ? q -= 0.1 : size *= 0.8) {
+  for (let size = 1600, q = 0.8; ; q > 0.55 ? q -= 0.1 : size *= 0.8) {
     const k = Math.min(1, size / Math.max(im.width, im.height));
     cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
     const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(im, 0, 0, cv.width, cv.height);
     const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', q));
     if (!blob) throw new Error('bad-photo');
-    if (blob.size < 1.5e5) return blob;
+    if (blob.size < 5e5) return blob;
   }
 }
 const pid = () => `p${crypto.randomUUID()}`;
 const file = (k, t) => `<label class="pill file">${t}<input type="file" accept="image/*" data-photo="${k}"></label>`;
 let shot = null; // 기록 시트에서 고른 사진. 저장해야 올라간다.
 const slot = (id, t, sub) => `<div class="slot"><h3>${t}</h3><small>${sub}</small>${s.photos[id] ? v.photo(s, id, t) : ''}<div class="pills">${file(id, s.photos[id] ? '바꾸기' : '사진 고르기')}${s.photos[id] ? `<button type="button" class="pill" data-act="dropPhoto" data-id="${id}">빼기</button>` : ''}</div></div>`;
-const slots = () => slot(ui.month, `${Number(ui.month.slice(5))}월 사진`, '달력 맨 위와 이 달 카드에 걸려요') + slot('bg', '둘이 같이 쓰는 배경', '채팅 배경이 되고, 달 사진이 없는 달에도 걸려요');
+const slots = () => `<small>누가 바꾸든 두 사람 화면이 같이 바뀌어요.</small>` + slot(ui.month, `${Number(ui.month.slice(5))}월 사진`, '달력 맨 위와 이 달 카드에 걸려요') + slot('bg', '둘이 같이 쓰는 배경', '채팅 배경이 되고, 달 사진이 없는 달에도 걸려요');
 function refreshSlots() { const el = $('#slots'); if (el) el.innerHTML = slots(); }
-const photosSheet = () => openSheet('둘의 사진', `<small>누가 바꾸든 두 사람 화면이 같이 바뀌어요. 기록과 채팅 사진까지 ${c.MAX_PHOTOS}장 중 ${s.couple.pics ?? 0}장을 썼어요.</small><div id="slots">${slots()}</div>`, null, null);
+const photosSheet = () => openSheet('둘의 사진', `<div id="slots">${slots()}</div>`, null, null);
 const slotName = (k) => (k === 'bg' ? '함께 쓰는 배경' : `${Number(k.slice(5))}월 사진`);
 const takeDown = (k) => store.dropPhoto(k, slotName(k), ui.today);
 async function picked(input) {
@@ -133,13 +133,13 @@ async function drawCard(m, hide) {
   const load = async (id) => { const i = new Image(); i.src = s.photos[id]; await i.decode(); return i; };
   const say = [hide ? ['함께 보낸 날', `${r.days}일`] : ['함께 쓴 돈', c.won(r.total)], k.budget ? (hide ? ['함께 쓴 예산', `${k.rate}%`] : [over ? '예산을 넘은 돈' : '남은 예산', c.won(Math.abs(k.budget - k.spent))]) : r.place && [r.place, `${r.visits}번`],
     k.top && ['가장 많이 쓴 곳', hide ? k.top[0] : `${k.top[0]} ${c.won(k.top[1])}`], year && shots.length && ['남긴 사진', `${shots.length}장`], r.big && ['기억에 남는 날', r.big.name]].filter(Boolean);
-  const F = { sans: "'IBM Plex Sans KR',sans-serif", mono: "'Nanum Gothic Coding',monospace", pen: "'Nanum Pen Script',cursive" }, all = say.flat().join('') + (r.big?.note ?? '') + '두주머니 결산';
-  await Promise.all([`700 60px ${F.sans}`, `400 40px ${F.mono}`, `700 40px ${F.mono}`, `400 80px ${F.pen}`].map((f) => document.fonts?.load(f, all))).catch(() => {});
+  const all = say.flat().join('') + (r.big?.note ?? '') + h.us + '두주머니 결산';
+  await Promise.all([400, 700].map((w) => document.fonts?.load(`${w} 40px Round`, all))).catch(() => {});
   const big = cov && await load(cov), sm = await Promise.all((big ? pics : pics.slice(0, -1)).map((t) => load(t.photo))), hero = big || (pics.length ? await load(pics.at(-1).photo) : null);
   if (my !== drawn || !cv.isConnected) return;
   $('#cardwait').textContent = year && s.pending ? '한 해 기록을 모으는 중이에요.' : '';
   const fit = (i, X, Y, W, Q) => { const k = Math.max(W / i.width, Q / i.height), w = W / k, q = Q / k; x.drawImage(i, (i.width - w) / 2, (i.height - q) / 2, w, q, X, Y, W, Q); };
-  const put = (t, X, Y, font, size, w = 400, max = 780, align = 'left') => { x.fillStyle = ink; x.textAlign = align; do x.font = `${w} ${size}px ${font}`; while (x.measureText(t).width > max && (size -= 2) > 22); x.fillText(t, X, Y); };
+  const put = (t, X, Y, size, w = 400, max = 780, align = 'left') => { x.fillStyle = ink; x.textAlign = align; do x.font = `${w} ${size}px Round,sans-serif`; while (x.measureText(t).width > max && (size -= 2) > 22); x.fillText(t, X, Y); };
   const X0 = 90, W = 900, Y0 = 70, H1 = hero ? (sm.length ? 380 : 580) : 0, end = 1230;
   x.fillStyle = s.couple.color && s.couple.color !== 'white' ? css.getPropertyValue('--bg') : css.getPropertyValue('--tint'); x.fillRect(0, 0, 1080, 1350);
   x.save(); x.shadowColor = '#1f2a3740'; x.shadowBlur = 26; x.shadowOffsetY = 8; x.fillStyle = '#fff'; x.beginPath(); x.moveTo(X0, Y0); x.lineTo(X0 + W, Y0); x.lineTo(X0 + W, end);
@@ -147,11 +147,11 @@ async function drawCard(m, hide) {
   if (hero) fit(hero, X0, Y0, W, H1);
   sm.forEach((im, i) => fit(im, X0 + (i * W) / sm.length + (i ? 6 : 0), Y0 + H1 + 12, W / sm.length - (i ? 6 : 0), 170));
   let y = Y0 + H1 + (sm.length ? 182 : 0) + (hero ? 100 : 160);
-  put(year ? `${m}년 결산` : `${Number(m.slice(5))}월 결산`, X0 + 50, y, F.sans, 68, 700); y += 24;
-  if (r.big?.note) { put(r.big.note, X0 + 50, y + 66, F.pen, 74); y += 100; }
+  put(year ? `${m}년 결산` : `${Number(m.slice(5))}월 결산`, X0 + 50, y, 68, 700); y += 24;
+  if (r.big?.note) { put(r.big.note, X0 + 50, y + 56, 44); y += 100; }
   x.strokeStyle = '#8b95a1'; x.lineWidth = 3; x.setLineDash([12, 9]); x.beginPath(); x.moveTo(X0 + 50, y); x.lineTo(X0 + W - 50, y); x.stroke(); x.setLineDash([]);
-  say.forEach(([a, b], i) => { const Y = y + 62 + i * 60; put(a, X0 + 50, Y, F.mono, 40, 400, 420); put(b, X0 + W - 50, Y, F.mono, 40, 700, 370, 'right'); });
-  put(h.us, X0 + 50, end - 26, F.mono, 30, 400, 480); put('두주머니', X0 + W - 50, end - 26, F.sans, 32, 700, 300, 'right');
+  say.forEach(([a, b], i) => { const Y = y + 62 + i * 60; put(a, X0 + 50, Y, 40, 400, 420); put(b, X0 + W - 50, Y, 40, 700, 370, 'right'); });
+  put(h.us, X0 + 50, end - 26, 30, 400, 480); put('두주머니', X0 + W - 50, end - 26, 32, 700, 300, 'right');
 }
 let recard = null; // 기록과 사진이 뒤늦게 도착하면 열어둔 카드를 다시 그린다
 function cardSheet(b) {
@@ -444,7 +444,7 @@ const csv = (rows) => {
 };
 async function archive() {
   toast('내려받을 파일을 만들고 있어요.');
-  const { tx, chat, photos, missed } = await store.archive((i, n) => { if (i % 20 === 0) toast(`사진을 담고 있어요. ${i}/${n}`); }), h = H(), T = { spend: '소비', irregular: '비정기' }, hide = (x) => (x.private ? '예' : ''), payer = (w) => (w === 'joint' ? '공동 통장' : h.name(w));
+  const { tx, chat, photos, missed } = await store.archive((i) => { if (i % 20 === 0) toast(`사진을 담고 있어요. ${i}장`); }), h = H(), T = { spend: '소비', irregular: '비정기' }, hide = (x) => (x.private ? '예' : ''), payer = (w) => (w === 'joint' ? '공동 통장' : h.name(w));
   const all = tx.filter((t) => T[t.type]).sort((a, b) => a.date.localeCompare(b.date));
   const files = [
     ['기록.csv', csv([['날짜', '종류', '내용', '분류', '금액', '누구', '낸 사람', '나만 보기', '한 줄', '댓글', '사진'], ...all.map((t) => [t.date, T[t.type], t.name, t.cat, t.amount, h.name(t.who), payer(t.payer), hide(t), t.note, (t.comments ?? []).map((x) => `${h.name(x.by)}: ${x.text}`).join(' / '), t.photo ? `${t.photo}.jpg` : ''])])],
@@ -453,7 +453,7 @@ async function archive() {
     ...(v.married(s) ? [['자산.csv', csv([['달', '이름', '종류', '금액', '누구', '나만 보기'], ...s.assets.flatMap((x) => Object.entries(x.values).sort().map(([m, n]) => [m, x.name, x.cat, n, h.name(x.who), hide(x)]))])]] : []),
     ['채팅.csv', csv([['시각', '누구', '내용', '사진'], ...chat.map((x) => [new Date(x.at).toLocaleString('ko-KR'), h.name(x.by), x.text, x.photo ? `${x.photo}.jpg` : ''])])],
     ...photos.map(([id, u]) => [`사진/${id}.jpg`, u])];
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(zip(files)), download: `두주머니-${ui.today}.zip` });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(await zip(files)), download: `두주머니-${ui.today}.zip` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast(`기록 ${all.length}건과 사진 ${photos.length}장을 담았어요.${missed ? ` ${missed}개는 열지 못해 빠졌어요.` : ''}`);
 }
 // 되돌릴 수 없는 일은 무엇이 지워지는지 적고 한 번 더 확인받는다.

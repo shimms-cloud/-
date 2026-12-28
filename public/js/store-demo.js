@@ -51,7 +51,7 @@ export function demoStore(emit, type) {
     if (save) try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* 이번 화면에서만 유지 */ }
     const see = (x) => !x.private || x.by === uid;
     const all = d; d = Object.fromEntries(Object.entries(all).map(([k, l]) => [k, BIN.includes(k) ? l.filter((x) => !x.gone) : l])); d.trash = BIN.flatMap((col) => all[col].filter((x) => x.gone && see(x)).map((x) => ({ ...x, col })));
-    emit({ phase: 'ready', uid, couple: { ...d.couple, pics: Object.keys(d.photos).length }, me: d.me[uid], closes: d.closes, tx: d.tx.filter(see), plans: d.plans.filter(see), assets: d.assets.filter(see), events: d.events.filter(see), trash: d.trash, invite: null, wait: null, chat: d.chat, photos: Object.fromEntries(Object.entries(d.photos).filter(([, p]) => see(p))
+    emit({ phase: 'ready', uid, couple: d.couple, me: d.me[uid], closes: d.closes, tx: d.tx.filter(see), plans: d.plans.filter(see), assets: d.assets.filter(see), events: d.events.filter(see), trash: d.trash, invite: null, wait: null, chat: d.chat, photos: Object.fromEntries(Object.entries(d.photos).filter(([, p]) => see(p))
       .map(([k, p]) => [k, p.url])) });
     d = all;
   }

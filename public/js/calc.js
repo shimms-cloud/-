@@ -1,7 +1,5 @@
 // 화면·서버와 무관한 돈 계산. 달은 'YYYY-MM', 날짜는 'YYYY-MM-DD' 문자열이다.
 const pad = (n) => String(n).padStart(2, '0');
-// 한 커플의 사진 수. 저장 공간 1GB를 모든 커플이 나눠 쓴다. 바꾸면 firestore.rules의 숫자도 같이 바꾼다.
-export const MAX_PHOTOS = 200;
 export const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const monthOf = (date) => date.slice(0, 7);
 export const sum = (list, f = (x) => x.amount) => list.reduce((s, x) => s + f(x), 0);

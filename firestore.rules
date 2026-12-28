@@ -9,16 +9,13 @@ service cloud.firestore {
     // 이 요청이 끝난 뒤 내가 속한 가계부
     function myCouple() { return getAfter(userPath(uid())).data.get('coupleId', null); }
 
-    // 받을 수 있는 가계부 수. 무료 사용량을 모든 가입자가 나눠 쓰므로 상한을 둔다. 늘리려면 이 숫자만 바꾼다.
-    function maxCouples() { return 50; }
-
     // 지금 가계부 수. 가계부를 만들거나 지우는 요청과 함께일 때만 하나씩 바뀐다.
     match /app/count {
       allow get: if request.auth != null;
       allow create, update: if request.auth != null && counted(request.resource.data, resource == null ? 0 : resource.data.n);
       function counted(d, was) {
         return d.keys().hasOnly(['n', 'last']) && d.n is int && d.last is string
-          && ((d.n == was + 1 && d.n <= maxCouples() && !exists(couplePath(d.last)) && existsAfter(couplePath(d.last)))
+          && ((d.n == was + 1 && !exists(couplePath(d.last)) && existsAfter(couplePath(d.last)))
             || (d.n == was - 1 && exists(couplePath(d.last)) && !existsAfter(couplePath(d.last))));
       }
     }
@@ -104,14 +101,6 @@ service cloud.firestore {
           || (changed().hasOnly(['ended', 'endedBy', 'back']) && resource.data.get('back', uid()) != uid()
             && !request.resource.data.keys().hasAny(['ended', 'endedBy', 'back'])));
 
-      // 사진 수. 사진을 올리거나 지우는 요청과 함께일 때만 하나씩 바뀐다.
-      // 앱은 200장에서 막는다. 뺀 사진의 휴지통 사본이 들어갈 자리로 30장을 더 둔다.
-      function photoPath(p) { return /databases/$(db)/documents/couples/$(id)/photos/$(p); }
-      allow update: if request.auth != null && uid() in resource.data.members && !('ended' in resource.data) && changed().hasOnly(['pics', 'last'])
-        && request.resource.data.last is string
-        && ((request.resource.data.pics == resource.data.get('pics', 0) + 1 && request.resource.data.pics <= 230 && !exists(photoPath(request.resource.data.last)) && existsAfter(photoPath(request.resource.data.last)))
-          || (request.resource.data.pics == resource.data.get('pics', 0) - 1 && exists(photoPath(request.resource.data.last)) && !existsAfter(photoPath(request.resource.data.last))));
-
       // 이름과 분담 비율 수정
       allow update: if request.auth != null && uid() in resource.data.members && !('ended' in resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'ratio', 'limits', 'read', 'type', 'color', 'want', 'invite'])
@@ -174,11 +163,11 @@ service cloud.firestore {
 
       // 사진은 유료 저장소 대신 줄여서 문서에 담는다. 기록을 숨기면 그 사진도 같이 숨는다.
       match /photos/{photo} {
-        function fits(d) { return d.keys().hasOnly(['data', 'private', 'by', 'who', 'gone']) && d.data is bytes && d.data.size() <= 200000 && owned(d) && signed() && binned(); }
+        function fits(d) { return d.keys().hasOnly(['data', 'private', 'by', 'who', 'gone']) && d.data is bytes && d.data.size() <= 900000 && owned(d) && signed() && binned(); }
         allow get: if member(id) && (resource == null || seen(resource.data));
         allow list: if member(id) && (seen(resource.data) || over());
         allow delete: if member(id) && (over() || (seen(resource.data) && ((resource.data.by == uid() && (resource.data.private || live())) || (expired() && live()) || alone())));
-        allow create: if live() && fits(request.resource.data) && getAfter(couplePath(id)).data.last == photo && getAfter(couplePath(id)).data.pics == book().get('pics', 0) + 1;
+        allow create: if live() && fits(request.resource.data);
         allow update: if live() && seen(resource.data) && fits(request.resource.data);
       }
 
