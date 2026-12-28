@@ -8,4 +8,4 @@ export {
   clearIndexedDbPersistence, waitForPendingWrites, collection, doc, query, where, onSnapshot, getDoc, getDocFromServer,
   writeBatch, setDoc, updateDoc, deleteDoc, arrayUnion, serverTimestamp, Timestamp,
 } from 'firebase/firestore';
-export { orderBy, limit, Bytes } from 'firebase/firestore';
+export { orderBy, limit, Bytes, increment, deleteField, getDocsFromServer } from 'firebase/firestore';

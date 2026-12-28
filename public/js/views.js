@@ -80,7 +80,7 @@ export function home(s, ui) {
   // 지난 추억은 가장 최근 기록 바로 뒤에 끼워, 가계부를 먼저 보게 한다.
   feed.splice(1, 0, ...past.map((x) => receipt(s, h, x.t, x.ago)));
   return `${top(m, '의 우리')}
-    ${ask(s, h)}${h.B ? '' : `<section class="ask"><p>아직 혼자 쓰는 가계부예요. 초대 링크를 보내면 둘이 함께 쓸 수 있어요.</p><div class="pills"><button class="pill on" data-act="invite">초대하기</button></div></section>`}
+    ${ask(s, h)}${h.B ? '' : `<section class="ask"><p>아직 혼자 쓰는 가계부예요. 초대 링크를 보내면 둘이 함께 쓸 수 있어요.</p><div class="pills"><button class="pill on" data-act="invite">초대하기</button><button class="pill" data-act="moveIn">초대 코드 넣기</button></div></section>`}
     <div class="feed">${book(s, ui, h)}${n ? `<a class="todo" href="#inbox"><span>확인할 결제</span><b>${n}건</b></a>` : ''}
     <div class="pills"><button class="pill" data-act="card">${mo(m)} 결산</button><button class="pill" data-act="find">기록 찾기</button></div>
     ${days.size ? '' : empty(`${mo(m)}에 쓴 돈이 아직 없어요. 가운데 + 버튼을 눌러 적어보세요.`)}${feed.join('')}</div>`;
@@ -180,7 +180,7 @@ export function more(s, ui) {
   const h = helpers(s), hidden = [...s.tx, ...s.plans, ...(married(s) ? s.assets : []), ...s.events].filter((x) => x.private).length;
   const li = (act, t, x) => `<li><button class="row" data-act="${act}"><span>${t}<small>${x}</small></span></button></li>`, a = (to, t, x) => `<li><a class="row" href="#${to}"><span>${t}<small>${x}</small></span></a></li>`;
   return `${back('더보기', 'home')}<section><ul class="list">${li('album', '앨범 설정', `${married(s) ? '부부' : '커플'} 앨범, ${COLORS.find((x) => x[0] === (s.couple.color ?? 'white'))[1]} 바탕, 이름과 분담 비율`)}${li('photos', '배경과 달 사진', '둘이 같은 사진을 봐요')}${a('auto', '결제 자동 인식', '카드 문자나 알림이 오면 앱에 바로 넣어요')}
-      ${married(s) ? a('tax', '연말정산 카드 비교', '누구 카드로 쓰는 게 유리한지 봐요') : ''}${h.B ? '' : li('invite', '상대방 초대하기', '코드는 7일 동안 쓸 수 있어요')}
+      ${married(s) ? a('tax', '연말정산 카드 비교', '누구 카드로 쓰는 게 유리한지 봐요') : ''}${h.B ? '' : li('invite', '상대방 초대하기', '코드는 7일 동안 쓸 수 있어요') + li('moveIn', '초대 코드 넣기', '상대방이 먼저 만든 가계부로 들어가요')}
       ${ui.demo ? li('reset', '예시 데이터 되돌리기', '눌러보며 바꾼 내용을 처음으로 돌려요') : li('csv', '엑셀용 파일로 내보내기', `${ui.month.slice(0, 4)}년 기록을 CSV로 받아요`) + li('signOut', '로그아웃', '이 기기에 저장된 사본도 지워요')}</ul></section>
     <section><h2>나만 보기</h2><p>내 항목 중 ${hidden}개를 숨겼어요. 숨긴 항목은 상대방 화면과 합계에서 빠져서 두 사람이 보는 숫자가 다를 수 있어요. 공동 항목은 숨길 수 없어요.</p></section>`;
 }

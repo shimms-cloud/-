@@ -5,20 +5,44 @@ service cloud.firestore {
     function couplePath(id) { return /databases/$(db)/documents/couples/$(id); }
     function member(id) { return request.auth != null && uid() in get(couplePath(id)).data.members; }
 
-    // 이 앱은 커플 하나만 쓴다. 여러 커플에게 열 때는 이 문서 조건을 없앤다.
-    match /app/owner {
-      allow create: if request.auth != null
-        && getAfter(couplePath(request.resource.data.coupleId)).data.members == [uid()];
+    function userPath(u) { return /databases/$(db)/documents/users/$(u); }
+    // 이 요청이 끝난 뒤 내가 속한 가계부
+    function myCouple() { return getAfter(userPath(uid())).data.get('coupleId', null); }
+
+    // 받을 수 있는 가계부 수. 무료 사용량을 모든 가입자가 나눠 쓰므로 상한을 둔다. 늘리려면 이 숫자만 바꾼다.
+    function maxCouples() { return 50; }
+
+    // 지금 가계부 수. 가계부를 만들거나 지우는 요청과 함께일 때만 하나씩 바뀐다.
+    match /app/count {
+      allow get: if request.auth != null;
+      allow create, update: if request.auth != null && counted(request.resource.data, resource == null ? 0 : resource.data.n);
+      function counted(d, was) {
+        return d.keys().hasOnly(['n', 'last']) && d.n is int && d.last is string
+          && ((d.n == was + 1 && d.n <= maxCouples() && !exists(couplePath(d.last)) && existsAfter(couplePath(d.last)))
+            || (d.n == was - 1 && exists(couplePath(d.last)) && !existsAfter(couplePath(d.last))));
+      }
     }
 
+    // 한 계정은 가계부 하나에만 속한다. 혼자 쓰던 가계부에서 옮기면 old에 적어두고, 다 지운 뒤에 뗀다.
     match /users/{user} {
-      allow read, write: if request.auth != null && uid() == user;
+      allow read: if request.auth != null && uid() == user;
+      allow create: if request.auth != null && uid() == user && settled(request.resource.data, null, null);
+      allow update: if request.auth != null && uid() == user
+        && settled(request.resource.data, resource.data.get('coupleId', null), resource.data.get('old', null));
+      function settled(d, was, old) {
+        let now = d.get('coupleId', null);
+        let left = d.get('old', null);
+        return (now == was && (left == old || (left == null && !existsAfter(couplePath(old)))))
+          || (now != null && uid() in getAfter(couplePath(now)).data.members && old == null
+            && (was == null ? left == null : (left == was && getAfter(couplePath(was)).data.members == [uid()])));
+      }
     }
 
     match /invites/{code} {
       allow get: if request.auth != null;
       allow create: if member(request.resource.data.coupleId)
         && code.size() == 10
+        && request.resource.data.keys().hasOnly(['coupleId', 'expires'])
         && request.resource.data.expires is timestamp
         && request.resource.data.expires < request.time + duration.value(8, 'd');
     }
@@ -43,14 +67,26 @@ service cloud.firestore {
 
       allow create: if request.auth != null
         && request.resource.data.members == [uid()]
-        && !exists(/databases/$(db)/documents/app/owner)
-        && getAfter(/databases/$(db)/documents/app/owner).data.coupleId == id;
+        && request.resource.data.keys().hasOnly(['members', 'names', 'ratio', 'type', 'color'])
+        && request.resource.data.names is map && request.resource.data.names.keys().hasOnly([uid()])
+        && nameOk(request.resource.data.names[uid()])
+        && request.resource.data.ratio == 50
+        && request.resource.data.get('type', 'couple') in ['couple', 'married']
+        && request.resource.data.get('color', 'white') in ['white', 'sky', 'lemon', 'mint']
+        && myCouple() == id
+        && getAfter(/databases/$(db)/documents/app/count).data.last == id;
+
+      // 혼자 쓰던 가계부는 다른 가계부로 옮긴 뒤에 지운다.
+      allow delete: if request.auth != null && resource.data.members == [uid()] && myCouple() != id
+        && getAfter(/databases/$(db)/documents/app/count).data.last == id;
+
+      function nameOk(n) { return n is string && n.size() > 0 && n.size() <= 40; }
 
       // 이름과 분담 비율 수정
       allow update: if request.auth != null && uid() in resource.data.members
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'ratio', 'limits', 'read', 'type', 'color', 'want'])
         && request.resource.data.get('read', {}) is map
-        && request.resource.data.names is map
+        && request.resource.data.names is map && request.resource.data.names.keys().hasOnly(resource.data.members)
         && albumOk(resource.data, request.resource.data)
         && request.resource.data.get('limits', {}) is map
         && request.resource.data.ratio is number
@@ -63,6 +99,10 @@ service cloud.firestore {
         && request.resource.data.members == resource.data.members.concat([uid()])
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'names', 'joinCode'])
         && request.resource.data.names.diff(resource.data.names).affectedKeys().hasOnly([uid()])
+        && nameOk(request.resource.data.names[uid()])
+        && myCouple() == id
+        // 만든 사람이 다른 가계부로 옮겨 갔다면 빈집에 들어가지 않게 막는다.
+        && get(userPath(resource.data.members[0])).data.coupleId == id
         && invited(request.resource.data.joinCode, id);
 
       // 자산이 보이는 부부 앨범은 두 사람이 모두 원해야 한다. 상대 이름으로 대신 청할 수 없다.
@@ -99,6 +139,7 @@ service cloud.firestore {
             && d.private is bool && d.by is string && (d.private == false || (d.by == uid() && d.who == uid()));
         }
         allow get: if member(id) && (resource == null || seen(resource.data));
+        allow list: if member(id) && seen(resource.data);
         allow delete: if member(id) && seen(resource.data);
         allow create: if member(id) && fits(request.resource.data);
         allow update: if member(id) && seen(resource.data) && fits(request.resource.data);
@@ -108,7 +149,8 @@ service cloud.firestore {
         function known() { return kind in ['tx', 'plans', 'assets', 'events']; }
         function visible(d) { return d.private == false || d.by == uid(); }
         function valid(d) {
-          return d.private is bool && d.by is string && d.who is string
+          return d.private is bool && d.by is string && d.who is string && d.keys().size() <= 25
+            && d.get('name', '').size() <= 200 && d.get('note', '').size() <= 200 && d.get('title', '').size() <= 200
             && (d.private == false || (d.by == uid() && d.who == uid()));
         }
         allow read, delete: if known() && member(id) && visible(resource.data);

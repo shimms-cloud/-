@@ -70,14 +70,14 @@ function showError(form, { at, msg }) {
   clearError(form);
   const input = form.elements[at], p = Object.assign(document.createElement('p'), { id: 'err', className: 'err', textContent: msg });
   p.setAttribute('role', 'alert'); input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', 'err');
-  input.closest('.f').append(p); input.focus();
+  (input.closest('.f') ?? input.closest('.check')).append(p); input.focus();
 }
 function clearError(form) {
   $('#err', form)?.remove();
   form.querySelectorAll('[aria-invalid]').forEach((i) => { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); });
 }
 const need = (d, ...rules) => { for (const [at, ok, msg] of rules) if (!ok) return { at, msg }; };
-const ERR = { 'permission-denied': '권한이 없어요. 이미 다른 사람이 쓰는 가계부이거나 코드가 맞지 않아요.', 'bad-photo': '이 사진은 열 수 없어요. 다른 사진을 골라주세요.', 'bad-code': '초대 코드가 맞지 않거나 기간이 지났어요. 새 코드를 받아주세요.', 'test-failed': '시험 결제를 보내지 못했어요. 주소를 새로 만들어 다시 해보세요.', offline: '인터넷에 연결된 뒤 다시 눌러주세요.',
+const ERR = { 'permission-denied': '들어갈 수 없어요. 이미 둘이 쓰는 가계부이거나 코드가 맞지 않아요.', full: '지금은 새 가계부를 만들 수 없어요. 준비한 자리가 모두 찼을 수 있어요. 받은 초대 코드로는 들어갈 수 있어요.', 'own-code': '내가 만든 코드예요. 상대방에게 보내주세요.', paired: '이미 둘이 쓰는 가계부가 있어서 들어갈 수 없어요.', 'bad-photo': '이 사진은 열 수 없어요. 다른 사진을 골라주세요.', 'bad-code': '초대 코드가 맞지 않거나 기간이 지났어요. 새 코드를 받아주세요.', 'test-failed': '시험 결제를 보내지 못했어요. 주소를 새로 만들어 다시 해보세요.', offline: '인터넷에 연결된 뒤 다시 눌러주세요.',
   unavailable: '인터넷 연결을 확인해주세요.', 'auth/unauthorized-domain': '이 주소는 로그인 허용 목록에 없어요. Firebase 인증 설정에 추가해주세요.', 'auth/operation-not-allowed': 'Firebase 인증 설정에서 Google 로그인을 켜주세요.', 'auth/configuration-not-found': 'Firebase에서 인증을 먼저 시작해주세요.' };
 const fail = (e) => toast(ERR[e?.code] ?? ERR[e?.message] ?? `저장하거나 불러오지 못했어요 (${e?.code ?? '알 수 없는 오류'})`);
 
@@ -359,6 +359,24 @@ function albumSheet() {
   });
 }
 
+// 둘이 따로 가입했을 때 한쪽으로 합친다. 혼자 쓰던 가계부는 지워지므로 먼저 알린다.
+function moveSheet(code = '') {
+  const h = H();
+  openSheet('상대방 가계부로 들어가기', `${text('code', '받은 초대 코드', code, 'autocapitalize="characters"')}${text('name', '내 이름이나 애칭', h.name(s.uid), 'maxlength="12"')}
+    <p class="ask"><b>지금 혼자 쓰던 가계부는 지워져요.</b> 적어둔 기록과 사진을 되돌릴 수 없어요. 남기고 싶으면 더보기에서 엑셀용 파일로 먼저 내보내세요.</p>${check('sure', '지워져도 괜찮아요', '', false)}`, async (d) => {
+    const c10 = d.code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const bad = need(d, ['code', c10, '받은 초대 코드를 넣어주세요.'], ['name', d.name.trim(), '이름을 적어주세요.'], ['sure', d.sure === 'on', '지워져도 괜찮은지 확인해주세요.']);
+    if (bad) return bad;
+    if (!navigator.onLine) throw new Error('offline');
+    await store.join(c10, d.name.trim());
+  }, '들어가기');
+}
+// 이미 가계부가 있는 사람이 초대 링크를 눌렀을 때
+function openedLink() {
+  const code = ui.code; ui.code = ''; history.replaceState(null, '', '#home');
+  if (H().B) toast(ERR.paired); else moveSheet(code);
+}
+
 function csv() {
   const h = H(), y = ui.month.slice(0, 4), T = { spend: '소비', irregular: '비정기' };
   const cell = (x) => { const t = String(x ?? ''); return `"${(/^[=+\-@\t]/.test(t) ? `'${t}` : t).replaceAll('"', '""')}"`; };
@@ -433,7 +451,7 @@ const acts = {
   plans: plansSheet, plan: (b) => planSheet(find('plans', b.dataset.id)), addPlan: (b) => planSheet(null, b.dataset.v),
   asset: (b) => assetSheet(find('assets', b.dataset.id)), addAsset: () => assetSheet(null),
   close: closeSheet, reopen: () => { store.write([{ col: 'closes', id: ui.month, data: null }]); shut(); toast('정산을 취소했어요.'); },
-  album: albumSheet, csv, shut,
+  album: albumSheet, csv, shut, moveIn: () => moveSheet(),
   del: (b) => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '한 번 더 누르면 지워요'; return; }
     onDelete(); shut(); toast('지웠어요.');
@@ -484,6 +502,7 @@ document.addEventListener('submit', async (e) => {
       const code = (d.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (!d.name.trim()) return showError(f, { at: 'name', msg: '이름을 적어주세요.' });
       if (ui.joining && !code) return showError(f, { at: 'code', msg: '받은 초대 코드를 넣어주세요.' });
+      ui.entered = true;
       await (code ? store.join(code, d.name.trim()) : store.create(d.name.trim(), d.type));
       history.replaceState(null, '', '#home');
       return;
@@ -497,7 +516,7 @@ document.addEventListener('submit', async (e) => {
 });
 
 // ---------- 시작 ----------
-const emit = (next) => { s = { ...next }; render(); };
+const emit = (next) => { s = { ...next }; render(); if (ui.code && s.phase === 'ready' && !ui.demo && !ui.entered) openedLink(); };
 async function boot() {
   ui.code = location.hash.match(/^#join-([A-Z0-9]{10})$/)?.[1] ?? ''; ui.joining = !!ui.code;
   const host = location.hostname, hosted = /\.(web\.app|firebaseapp\.com)$/.test(host);

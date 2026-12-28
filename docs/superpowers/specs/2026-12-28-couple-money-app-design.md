@@ -23,7 +23,8 @@
 만드는 방식(만든 쪽의 판단): 빌드 없는 HTML/JS와 Firebase(Auth, Firestore, Hosting). 별도 서버가 없어 무료 한도로 충분하다.
 
 ## 데이터
-- `app/owner`: 첫 커플 하나만 만들 수 있게 하는 잠금. 공개 서비스로 바꿀 때 이 조건만 푼다.
+- `app/count` {n, last}: 지금 가계부 수. 만들거나 지우는 요청과 함께일 때만 바뀌고 상한(50)을 지킨다. 예전의 한 커플 잠금 `app/owner`는 없앴다.
+- `users/{uid}`의 `coupleId`: 한 계정은 가계부 하나. `old`: 혼자 쓰다 옮겨 온 가계부로, 다 지우면 사라진다.
 - `couples/{id}`: members[uid, uid], names, ratio(첫 번째 사람의 부담 %).
 - `couples/{id}/tx | plans | assets | closes`: 모든 기록에 `who`(uid 또는 joint), `by`, `private`.
 - `users/{uid}`: 본인만 읽는다. 학습한 분류 단어와 연말정산 입력값(숨긴 지출의 단서가 될 수 있어 공유하지 않음).

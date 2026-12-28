@@ -1,7 +1,8 @@
 import test, { before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds as ok, assertFails as no } from '@firebase/rules-unit-testing';
-import { doc, collection, query, where, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, arrayUnion, Bytes, Timestamp } from 'firebase/firestore';
+import { doc, collection, query, where, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, arrayUnion, increment, deleteField, Bytes, Timestamp } from 'firebase/firestore';
 
 let env;
 const as = (u) => (u ? env.authenticatedContext(u) : env.unauthenticatedContext()).firestore();
@@ -10,23 +11,77 @@ const later = (d) => Timestamp.fromMillis(Date.now() + d * 864e5);
 const found = (u, id) => {
   const db = as(u), b = writeBatch(db);
   b.set(doc(db, 'couples', id), { members: [u], names: { [u]: u }, ratio: 50 });
-  b.set(doc(db, 'app/owner'), { coupleId: id });
+  b.set(doc(db, 'users', u), { coupleId: id }, { merge: true });
+  b.set(doc(db, 'app/count'), { n: increment(1), last: id }, { merge: true });
   return b.commit();
 };
 const invite = (u, code, d = 7) => setDoc(doc(as(u), 'invites', code), { coupleId: 'c', expires: later(d) });
-const join = (u, code) => updateDoc(doc(as(u), 'couples/c'), { members: arrayUnion(u), [`names.${u}`]: u, joinCode: code });
+const inviteTo = (u, code, id) => setDoc(doc(as(u), 'invites', code), { coupleId: id, expires: later(7) });
+const join = (u, code, id = 'c', me = { coupleId: id }) => {
+  const db = as(u), b = writeBatch(db);
+  b.update(doc(db, 'couples', id), { members: arrayUnion(u), [`names.${u}`]: u, joinCode: code });
+  if (me) b.set(doc(db, 'users', u), me, { merge: true });
+  return b.commit();
+};
+const sweep = (u, id) => {
+  const db = as(u), b = writeBatch(db);
+  b.delete(doc(db, 'couples', id));
+  b.set(doc(db, 'app/count'), { n: increment(-1), last: id }, { merge: true });
+  b.set(doc(db, 'users', u), { old: deleteField() }, { merge: true });
+  return b.commit();
+};
+const raw = async (f) => { let r; await env.withSecurityRulesDisabled(async (c) => { r = await f(c.firestore()); }); return r; };
+const count = async () => (await raw((db) => getDoc(doc(db, 'app/count')))).data().n;
 
 before(async () => { env = await initializeTestEnvironment({ projectId: 'demo-two-pockets', firestore: { rules: readFileSync('firestore.rules', 'utf8') } }); });
 after(() => env.cleanup());
 beforeEach(async () => { await env.clearFirestore(); await found('a', 'c'); await invite('a', 'ABCDEFGHJK'); await join('b', 'ABCDEFGHJK'); });
 
-test('커플은 하나만 만들 수 있다', async () => {
-  await no(found('x', 'other'));
-  await no(setDoc(doc(as('x'), 'couples/other'), { members: ['x'], names: {}, ratio: 50 }));
+test('여러 커플이 따로 쓰고, 서로의 것은 못 본다', async () => {
+  await ok(found('x', 'd')); await ok(inviteTo('x', 'DDDDDDDDDD', 'd')); await ok(join('y', 'DDDDDDDDDD', 'd'));
+  await ok(setDoc(doc(as('y'), 'couples/d/tx/1'), T({ by: 'y', who: 'y' })));
+  for (const [u, id] of [['a', 'd'], ['b', 'd'], ['x', 'c'], ['y', 'c']]) {
+    await no(getDoc(doc(as(u), 'couples', id))); await no(getDoc(doc(as(u), 'couples', id, 'tx/1')));
+    await no(getDocs(query(collection(as(u), 'couples', id, 'tx'), where('private', '==', false))));
+    await no(setDoc(doc(as(u), 'couples', id, 'tx/2'), T({ by: u }))); await no(updateDoc(doc(as(u), 'couples', id), { ratio: 10 }));
+  }
+  await no(getDocs(collection(as('x'), 'couples')));
 });
-test('잠금 문서를 바꾸거나 지울 수 없다', async () => {
-  await no(deleteDoc(doc(as('a'), 'app/owner')));
-  await no(setDoc(doc(as('a'), 'app/owner'), { coupleId: 'z' }));
+test('한 계정은 가계부 하나만 만들고, 소속을 몰래 바꾸지 못한다', async () => {
+  await no(found('a', 'z')); await ok(found('x', 'd')); await no(found('x', 'e'));
+  const me = (u, d) => setDoc(doc(as(u), 'users', u), d, { merge: true });
+  await no(me('x', { coupleId: 'c' })); await no(me('x', { coupleId: deleteField() })); await no(setDoc(doc(as('x'), 'users/x'), {})); await no(deleteDoc(doc(as('x'), 'users/x')));
+  await no(me('x', { old: 'c' })); await no(me('n', { coupleId: 'c' })); await ok(me('x', { learned: { 카페: '식비' } }));
+  // 소속을 적지 않고 구성원으로만 끼어들 수 없다.
+  await inviteTo('x', 'DDDDDDDDDD', 'd'); await no(join('n', 'DDDDDDDDDD', 'd', null)); await no(join('a', 'DDDDDDDDDD', 'd', null));
+});
+test('가계부 수는 속일 수 없고, 상한을 넘으면 더 만들지 못한다', async () => {
+  assert.equal(await count(), 1);
+  const n = (u, d) => setDoc(doc(as(u), 'app/count'), d);
+  await no(n('a', { n: 0, last: 'c' })); await no(n('a', { n: 2, last: 'c' })); await no(n('a', { n: 2, last: 'none' })); await no(n(null, { n: 2, last: 'c' })); await no(deleteDoc(doc(as('a'), 'app/count')));
+  const db = as('x'), b = writeBatch(db); b.set(doc(db, 'couples/d'), { members: ['x'], names: { x: 'x' }, ratio: 50 }); b.set(doc(db, 'users/x'), { coupleId: 'd' }); await no(b.commit());
+  await raw((d) => setDoc(doc(d, 'app/count'), { n: 49, last: 'c' })); await ok(found('x', 'd')); await no(found('y', 'e')); assert.equal(await count(), 50);
+});
+test('둘이 따로 만들었으면 한쪽이 옮겨 오고, 혼자 쓰던 것은 지운다', async () => {
+  await found('x', 'd'); await found('y', 'e'); await inviteTo('x', 'DDDDDDDDDD', 'd'); await inviteTo('y', 'EEEEEEEEEE', 'e');
+  await no(join('y', 'DDDDDDDDDD', 'd')); // 옮긴 표시(old) 없이는 안 된다
+  await no(sweep('y', 'e')); // 아직 쓰는 가계부는 못 지운다
+  await ok(setDoc(doc(as('y'), 'couples/e/photos/p'), { data: Bytes.fromUint8Array(new Uint8Array(3)), private: false, by: 'y', who: 'joint' }));
+  await ok(join('y', 'DDDDDDDDDD', 'd', { coupleId: 'd', old: 'e' }));
+  await no(join('n', 'EEEEEEEEEE', 'e')); // 떠난 사람의 빈집에는 못 들어간다
+  await no(setDoc(doc(as('y'), 'users/y'), { old: deleteField() }, { merge: true })); // 지우기 전에는 표시를 못 뗀다
+  await ok(getDocs(query(collection(as('y'), 'couples/e/photos'), where('private', '==', false)))); await no(getDocs(collection(as('x'), 'couples/e/photos')));
+  await no(sweep('x', 'e')); await ok(sweep('y', 'e')); assert.equal(await count(), 2);
+  await ok(getDoc(doc(as('y'), 'couples/d')));
+});
+test('둘이 된 가계부는 혼자 지우거나 떠날 수 없다', async () => {
+  await no(sweep('a', 'c')); await found('x', 'd'); await inviteTo('x', 'DDDDDDDDDD', 'd');
+  await no(join('a', 'DDDDDDDDDD', 'd', { coupleId: 'd', old: 'c' }));
+});
+test('이상한 값으로 가계부를 만들 수 없다', async () => {
+  const make = (o) => { const db = as('x'), b = writeBatch(db); b.set(doc(db, 'couples/d'), { members: ['x'], names: { x: 'x' }, ratio: 50, ...o }); b.set(doc(db, 'users/x'), { coupleId: 'd' }); b.set(doc(db, 'app/count'), { n: increment(1), last: 'd' }, { merge: true }); return b.commit(); };
+  await no(make({ members: ['x', 'a'] })); await no(make({ names: { x: 'x'.repeat(41) } })); await no(make({ names: { a: 'a' } })); await no(make({ extra: 1 })); await no(make({ ratio: 500 })); await ok(make({ type: 'married' }));
+  await no(setDoc(doc(as('a'), 'couples/c/tx/1'), T({ name: 'x'.repeat(201) })));
 });
 test('초대 코드가 있어도 세 번째 사람은 못 들어온다', () => no(join('x', 'ABCDEFGHJK')));
 test('코드가 틀리거나 만료되면 못 들어온다', async () => {

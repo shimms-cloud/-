@@ -14,7 +14,7 @@ export function firebaseStore(config, emit, onError) {
   }
 
   const s = { phase: 'loading', uid: null, couple: null, me: {}, tx: [], plans: [], assets: [], events: [], inbox: [], chat: [], photos: {}, closes: {} };
-  let subs = [], buckets = {}, years = new Set(), cid = null, shown = null, entering = false, box = null, boxStop = null, asked = new Set(), tick = 0;
+  let subs = [], buckets = {}, years = new Set(), cid = null, shown = null, entering = false, box = null, boxStop = null, asked = new Set(), tick = 0, sweeping = false;
   const fail = (e) => { console.error(e); onError(e); };
   const cref = (...p) => fb.doc(db, 'couples', cid, ...p);
 
@@ -71,7 +71,11 @@ export function firebaseStore(config, emit, onError) {
     subs.push(fb.onSnapshot(fb.doc(db, 'users', user.uid), (d) => {
       s.me = d.data() ?? {};
       if ((s.me.inbox ?? null) !== box) openBox(s.me.inbox ?? null);
+      // 다른 기기에서 가계부를 옮겼으면 새 가계부로 다시 연다.
+      if (cid && s.me.coupleId && s.me.coupleId !== cid && !entering && !d.metadata.hasPendingWrites) return location.reload();
       if (s.me.coupleId && !cid && !entering) open(s.me.coupleId);
+      // 사본과 서버 값이 같으면 다시 알려주지 않으므로 사본만 보고도 시작한다. 지우는 일은 서버가 다시 확인한다.
+      if (s.me.old && !sweeping && !entering && !d.metadata.hasPendingWrites) sweep(s.me.old);
       // 오프라인 캐시가 비어 있을 때 "처음 온 사람"으로 착각하지 않게 서버 응답만 믿는다.
       if (!s.me.coupleId && !d.metadata.fromCache) s.phase = 'noCouple';
       emit(s);
@@ -84,6 +88,25 @@ export function firebaseStore(config, emit, onError) {
     try { await batch.commit(); } finally { entering = false; }
     if (!cid) open(id);
   }
+
+  // 옮겨 오기 전에 혼자 쓰던 가계부를 지운다. 중간에 끊겨도 users.old가 남아 다음에 열 때 이어서 지운다.
+  async function sweep(old) {
+    sweeping = true;
+    try {
+      const col = (k) => fb.collection(db, 'couples', old, k), refs = [];
+      for (const k of ['tx', 'plans', 'assets', 'events', 'photos']) for (const part of [[fb.where('private', '==', false)], [fb.where('private', '==', true), fb.where('by', '==', s.uid)]])
+        refs.push(...(await fb.getDocsFromServer(fb.query(col(k), ...part))).docs.map((d) => d.ref));
+      for (const k of ['closes', 'chat']) refs.push(...(await fb.getDocsFromServer(col(k))).docs.map((d) => d.ref));
+      while (refs.length) { const b = fb.writeBatch(db); refs.splice(0, 200).forEach((r) => b.delete(r)); await b.commit(); }
+      const b = fb.writeBatch(db);
+      b.delete(fb.doc(db, 'couples', old));
+      b.set(count(), { n: fb.increment(-1), last: old }, { merge: true });
+      b.set(fb.doc(db, 'users', s.uid), { old: fb.deleteField() }, { merge: true });
+      await b.commit();
+    } catch (e) { console.error(e); } // 다음에 열 때 다시 시도한다
+    sweeping = false;
+  }
+  const count = () => fb.doc(db, 'app', 'count');
 
   const api = {
     demo: false,
@@ -108,17 +131,25 @@ export function firebaseStore(config, emit, onError) {
     async create(name, type) {
       const ref = fb.doc(fb.collection(db, 'couples')), b = fb.writeBatch(db);
       b.set(ref, { members: [s.uid], names: { [s.uid]: name }, ratio: 50, type, color: 'white' });
-      b.set(fb.doc(db, 'app', 'owner'), { coupleId: ref.id });
+      b.set(count(), { n: fb.increment(1), last: ref.id }, { merge: true });
       b.set(fb.doc(db, 'users', s.uid), { coupleId: ref.id }, { merge: true });
-      await enter(b, ref.id);
+      try { await enter(b, ref.id); } catch (e) { throw e.code === 'permission-denied' ? new Error('full') : e; }
     },
     async join(code, name) {
       const inv = await fb.getDocFromServer(fb.doc(db, 'invites', code));
       if (!inv.exists() || inv.data().expires.toMillis() < Date.now()) throw new Error('bad-code');
-      const id = inv.data().coupleId, b = fb.writeBatch(db);
+      const id = inv.data().coupleId, old = cid, b = fb.writeBatch(db);
+      if (id === old) throw new Error('own-code');
+      if (old && s.couple.members.length > 1) throw new Error('paired');
+      if (old) await fb.waitForPendingWrites(db);
       b.update(fb.doc(db, 'couples', id), { members: fb.arrayUnion(s.uid), [`names.${s.uid}`]: name, joinCode: code });
-      b.set(fb.doc(db, 'users', s.uid), { coupleId: id }, { merge: true });
-      await enter(b, id);
+      b.set(fb.doc(db, 'users', s.uid), { coupleId: id, ...(old && { old }) }, { merge: true });
+      if (!old) return enter(b, id);
+      // 혼자 쓰던 가계부에서 옮겨 온다. 들어간 것이 확인된 다음에야 예전 것을 지운다.
+      entering = true;
+      try { await b.commit(); } catch (e) { entering = false; throw e; }
+      history.replaceState(null, '', '#home'); location.reload();
+      await new Promise(() => {});
     },
     async invite() {
       const code = newCode();
