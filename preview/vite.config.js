@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
 const parts = fileURLToPath(new URL('./parts.tsx', import.meta.url));
-const about = '<meta name="claude:search" content="본전까지 얼마 미리보기. 레버리지·인버스 ETF의 매수가와 지금 가격을 넣으면 본주가 몇 % 움직여야 본전인지 계산해요. 안전모 개미와 직장인 개미가 회복선 차트를 밀어 올리는 장면이 나와요. ETF 본전 계산기, 평단 계산기."><!-- 장면 글꼴: Jua, SIL Open Font License 1.1 -->';
+const about = '<meta name="claude:search" content="본전 계산기 미리보기. 레버리지·인버스 ETF의 매수가와 지금 가격을 넣으면 본주가 몇 % 움직여야 본전인지 계산해요. 안전모 개미와 직장인 개미가 회복선 차트를 밀어 올리는 장면이 나와요. ETF 본전 계산기, 평단 계산기."><!-- 장면 글꼴: Jua, SIL Open Font License 1.1 -->';
 // 메신저·파일 앱의 '미리보기'는 스크립트를 막아서 제목만 보이고 멈춰요. 앱이 켜지면 이 자리가 앱으로 바뀌고, 2초가 지나도 안 켜지면 안내가 보여요.
 const stuck = `<style>.stuck { margin: 16px 0 0; padding: 16px; border-radius: 14px; background: #FFEEEE; font-size: 15px; line-height: 1.6; animation: stuck 2s step-end backwards; } @keyframes stuck { from { visibility: hidden; } }</style>
 <p class="stuck">여기는 미리보기 화면이라 앱이 켜지지 않아요. 파일 대신 링크를 받아서 사파리나 크롬으로 열어 주세요.</p>`;
