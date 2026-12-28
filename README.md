@@ -1,7 +1,7 @@
 # 두주머니
 
 둘이 함께 쓴 하루를 사진과 한 줄로 남기는 커플 가계부. HTML/JS와 Firebase로 동작하고 빌드 과정이 없다.
-설계는 [docs/superpowers/specs](docs/superpowers/specs/2026-12-28-couple-money-app-design.md)에 있다.
+지금 설계는 [영수증 앨범 개편안](docs/superpowers/specs/2026-12-28-memory-album-redesign.md), 저장 구조는 [처음 설계](docs/superpowers/specs/2026-12-28-couple-money-app-design.md)에 있다.
 
 ## 처음 설치하기
 

@@ -105,9 +105,9 @@ export function firebaseStore(config, emit, onError) {
       await fb.clearIndexedDbPersistence(db).catch(() => {});
       location.reload();
     },
-    async create(name) {
+    async create(name, type) {
       const ref = fb.doc(fb.collection(db, 'couples')), b = fb.writeBatch(db);
-      b.set(ref, { members: [s.uid], names: { [s.uid]: name }, ratio: 50 });
+      b.set(ref, { members: [s.uid], names: { [s.uid]: name }, ratio: 50, type, color: 'white' });
       b.set(fb.doc(db, 'app', 'owner'), { coupleId: ref.id });
       b.set(fb.doc(db, 'users', s.uid), { coupleId: ref.id }, { merge: true });
       await enter(b, ref.id);

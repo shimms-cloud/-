@@ -1,14 +1,15 @@
 import { addMonth, ymd } from './calc.js';
 import { demoPhotos } from './demo-photos.js';
-const KEY = 'two-pockets-demo-2';
+const KEY = 'two-pockets-demo-3';
 
 // 서버 없이 눌러보는 예시. 숨긴 항목은 실제 규칙과 똑같이 걸러서 보여준다.
-export function demoStore(emit) {
+export function demoStore(emit, type) {
   const today = ymd(new Date()), M = today.slice(0, 7);
   const back = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
   let uid = 'a', seq = 0, d;
   try { d = JSON.parse(localStorage.getItem(KEY)); } catch { /* 저장소가 막힌 브라우저 */ }
   d ??= sample();
+  if (type) d.couple.type = type;
   const id = () => `n${Date.now()}${seq++}`;
 
   function sample() {
@@ -27,7 +28,7 @@ export function demoStore(emit) {
       events: [E(next(2), '19:00', '전시 보고 저녁'), E(next(6), '', '보리 부모님 생신', { by: 'b' }), E(back(4), '15:00', '같이 장보기')],
       inbox: { a: [{ id: 'i1', text: `[Web발신]\n신한카드(1234)승인 하*루 18,500원(일시불)${today.slice(5).replace('-', '/')} 12:30 김밥천국 누적432,000원` }, { id: 'i2', text: '신한카드 18,500원 결제 김밥천국' },
         { id: 'i3', text: `KB국민체크(5678) 하*루님 ${back(1).slice(5).replace('-', '/')} 18:20 23,800원 이마트 성수점 잔액 512,300원` }], b: [] },
-      couple: { id: 'demo', members: ['a', 'b'], names: { a: '하루', b: '보리' }, ratio: 50, read: { a: at(1, 21, 42), b: at(1, 21, 43) }, limits: { 식비: 400000, 카페: 60000, 쇼핑: 80000 } }, me: { a: {}, b: {} }, closes: {},
+      couple: { id: 'demo', members: ['a', 'b'], names: { a: '하루', b: '보리' }, ratio: 50, type: 'couple', color: 'white', read: { a: at(1, 21, 42), b: at(1, 21, 43) }, limits: { 식비: 400000, 카페: 60000, 쇼핑: 80000 } }, me: { a: {}, b: {} }, closes: {},
       tx: [
         T('spend', back(0), '점심 김치찌개', 9500, '식비', 'a'), T('spend', back(0), '라떼', 5200, '카페', 'a', { avoid: true }),
         T('spend', back(1), '저녁 파스타', 46000, '식비', 'joint', { payer: 'a', photo: 'pasta', note: '비 피하려고 들어갔는데 인생 파스타', react: { b: '최고' }, comments: [{ by: 'b', text: '여기 또 가자', at: Date.now() - 36e5 }] }), T('spend', back(1), '택시', 13800, '교통', 'b', { avoid: true, pay: 'debit' }),
@@ -37,9 +38,7 @@ export function demoStore(emit) {
         T('spend', back(12), '브런치', 27000, '식비', 'b'), T('spend', back(15), '버스 충전', 50000, '교통', 'b', { pay: 'debit' }),
         T('irregular', back(9), '친구 결혼식 축의금', 100000, '경조사', 'a', { pay: 'etc' }),
         T('irregular', `${addMonth(M, -2)}-14`, '가을 여행 숙소', 240000, '여행', 'joint', { payer: 'b' }),
-        ...[4, 3, 2, 1, 0].flatMap((n, i) => [T('side', `${addMonth(M, -n)}-01`, '블로그 광고', [18000, 32000, 47000, 61000, 84000][i], '', 'a'),
-          T('side', `${addMonth(M, -n)}-01`, '앱테크', [9000, 12000, 11000, 16000, 21000][i], '', 'b')]),
-        T('saved', back(2), '도시락 싸간 날', 9000, '', 'b'), T('cost', back(7), '블로그 도메인', 15000, '', 'a'),
+        T('spend', `${addMonth(M, -1)}-${today.slice(8)}`, '바다 앞 카페', 14000, '카페', 'joint', { payer: 'b', note: '파도 소리 들으면서 멍때리기' }),
       ].filter((t) => t.date <= today),
       plans: [P('income', '월급', 3100000, 'a'), P('income', '월급', 2800000, 'b', { by: 'b' }), P('saving', '적금', 900000, 'a'), P('saving', '청약·적금', 800000, 'b', { by: 'b' }),
         P('fixed', '월세', 550000, 'a', { day: 1 }), P('fixed', '보험', 98000, 'b', { by: 'b' }), P('fixed', '통신비', 62000, 'a', { day: 25 }), P('fixed', '같이 보는 OTT', 17000, 'joint', { payer: 'a' }),
@@ -85,6 +84,6 @@ export function demoStore(emit) {
     setCouple(p) { for (const [k, x] of Object.entries(p)) { const [a, b] = k.split('.'); d.couple[a] = b ? { ...d.couple[a], [b]: x } : x; } push(); },
     setMe(p) { Object.assign(d.me[uid], p); push(); },
     swap() { uid = uid === 'a' ? 'b' : 'a'; push(false); },
-    reset() { d = sample(); push(); },
+    reset() { const t = d.couple.type; d = sample(); d.couple.type = t; push(); },
   };
 }

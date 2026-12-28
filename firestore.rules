@@ -48,9 +48,10 @@ service cloud.firestore {
 
       // 이름과 분담 비율 수정
       allow update: if request.auth != null && uid() in resource.data.members
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'ratio', 'limits', 'read'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'ratio', 'limits', 'read', 'type', 'color', 'want'])
         && request.resource.data.get('read', {}) is map
         && request.resource.data.names is map
+        && albumOk(resource.data, request.resource.data)
         && request.resource.data.get('limits', {}) is map
         && request.resource.data.ratio is number
         && request.resource.data.ratio >= 0 && request.resource.data.ratio <= 100;
@@ -63,6 +64,15 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'names', 'joinCode'])
         && request.resource.data.names.diff(resource.data.names).affectedKeys().hasOnly([uid()])
         && invited(request.resource.data.joinCode, id);
+
+      // 자산이 보이는 부부 앨범은 두 사람이 모두 원해야 한다. 상대 이름으로 대신 청할 수 없다.
+      function albumOk(old, d) {
+        return d.get('type', 'couple') in ['couple', 'married']
+          && d.get('color', 'white') in ['white', 'sky', 'lemon', 'mint']
+          && (d.get('want', null) == old.get('want', null) || d.want == null || d.want == uid())
+          && (d.get('type', 'couple') != 'married' || old.get('type', 'couple') == 'married' || old.members.size() == 1
+            || (old.get('want', null) != null && old.want != uid()));
+      }
 
       function invited(code, coupleId) {
         let inv = get(/databases/$(db)/documents/invites/$(code)).data;

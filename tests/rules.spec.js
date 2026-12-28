@@ -112,6 +112,12 @@ test('채팅은 둘만 읽고, 남의 이름으로 쓰거나 고칠 수 없다',
   await no(updateDoc(doc(as('a'), 'couples/c/chat/1'), { text: '고침' })); await no(deleteDoc(doc(as('b'), 'couples/c/chat/1'))); await ok(deleteDoc(doc(as('a'), 'couples/c/chat/1')));
   await ok(updateDoc(doc(as('b'), 'couples/c'), { 'read.b': 5 }));
 });
+test('부부 앨범은 둘 다 원해야 바뀐다', async () => {
+  const c = (u) => doc(as(u), 'couples/c');
+  await no(updateDoc(c('a'), { type: 'married' })); await no(updateDoc(c('a'), { want: 'b' })); await no(updateDoc(c('a'), { color: 'pink' }));
+  await ok(updateDoc(c('a'), { want: 'a' })); await no(updateDoc(c('a'), { type: 'married' })); await no(updateDoc(c('x'), { type: 'married' }));
+  await ok(updateDoc(c('b'), { type: 'married', want: null })); await ok(updateDoc(c('a'), { type: 'couple', color: 'mint' })); await no(updateDoc(c('a'), { type: 'married' }));
+});
 test('사진: 없는 사진도 물어볼 수 있고, 숨긴 기록의 사진은 상대에게 안 보인다', async () => {
   const P = (n, o = {}) => ({ data: Bytes.fromUint8Array(new Uint8Array(n)), private: false, by: 'a', who: 'joint', ...o }), at = (u, id = 'p1') => doc(as(u), 'couples/c/photos', id);
   await ok(getDoc(at('b', '2026-12'))); await no(getDoc(at('x', '2026-12')));
