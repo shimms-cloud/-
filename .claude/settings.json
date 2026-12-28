@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          { "type": "command", "command": "cd \"$CLAUDE_PROJECT_DIR\" && o=$(npm test 2>&1) || { echo \"$o\" | grep -A12 '^not ok' | head -40 >&2; exit 2; }", "timeout": 30 }
+        ]
+      }
+    ]
+  }
+}

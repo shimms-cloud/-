@@ -1,6 +1,7 @@
 import { addMonth, ymd } from './calc.js';
 import { demoPhotos } from './demo-photos.js';
-const KEY = 'two-pockets-demo-3';
+const BIN = ['tx', 'plans', 'assets', 'events'];
+const KEY = 'two-pockets-demo-4';
 
 // 서버 없이 눌러보는 예시. 숨긴 항목은 실제 규칙과 똑같이 걸러서 보여준다.
 export function demoStore(emit, type) {
@@ -26,8 +27,6 @@ export function demoStore(emit, type) {
       photos: { [M]: { url: demoPhotos.cover, private: false, by: 'a' }, ...Object.fromEntries(['pasta', 'movie', 'market'].map((n) => [n, { url: demoPhotos[n], private: false, by: 'a' }])) },
       chat: [{ id: 'c0', by: 'b', at: at(1, 21, 40), text: '파스타 사진 잘 나왔다' }, { id: 'c1', by: 'a', at: at(1, 21, 42), text: '이번 달 사진은 이걸로 할까?' }, { id: 'c2', by: 'b', at: at(1, 21, 43), text: '눈 오는 날 찍은 걸로 하자!' }],
       events: [E(next(2), '19:00', '전시 보고 저녁'), E(next(6), '', '보리 부모님 생신', { by: 'b' }), E(back(4), '15:00', '같이 장보기')],
-      inbox: { a: [{ id: 'i1', text: `[Web발신]\n신한카드(1234)승인 하*루 18,500원(일시불)${today.slice(5).replace('-', '/')} 12:30 김밥천국 누적432,000원` }, { id: 'i2', text: '신한카드 18,500원 결제 김밥천국' },
-        { id: 'i3', text: `KB국민체크(5678) 하*루님 ${back(1).slice(5).replace('-', '/')} 18:20 23,800원 이마트 성수점 잔액 512,300원` }], b: [] },
       couple: { id: 'demo', members: ['a', 'b'], names: { a: '하루', b: '보리' }, ratio: 50, type: 'couple', color: 'white', read: { a: at(1, 21, 42), b: at(1, 21, 43) }, limits: { 식비: 400000, 카페: 60000, 쇼핑: 80000 } }, me: { a: {}, b: {} }, closes: {},
       tx: [
         T('spend', back(0), '점심 김치찌개', 9500, '식비', 'a'), T('spend', back(0), '라떼', 5200, '카페', 'a', { avoid: true }),
@@ -51,7 +50,10 @@ export function demoStore(emit, type) {
   function push(save = true) {
     if (save) try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* 이번 화면에서만 유지 */ }
     const see = (x) => !x.private || x.by === uid;
-    emit({ phase: 'ready', uid, couple: d.couple, me: d.me[uid], closes: d.closes, tx: d.tx.filter(see), plans: d.plans.filter(see), assets: d.assets.filter(see), events: d.events.filter(see), inbox: d.inbox[uid], chat: d.chat, photos: Object.fromEntries(Object.entries(d.photos).filter(([, p]) => see(p)).map(([k, p]) => [k, p.url])) });
+    const all = d; d = Object.fromEntries(Object.entries(all).map(([k, l]) => [k, BIN.includes(k) ? l.filter((x) => !x.gone) : l])); d.trash = BIN.flatMap((col) => all[col].filter((x) => x.gone && see(x)).map((x) => ({ ...x, col })));
+    emit({ phase: 'ready', uid, couple: d.couple, me: d.me[uid], closes: d.closes, tx: d.tx.filter(see), plans: d.plans.filter(see), assets: d.assets.filter(see), events: d.events.filter(see), trash: d.trash, invite: null, wait: null, chat: d.chat, photos: Object.fromEntries(Object.entries(d.photos).filter(([, p]) => see(p))
+      .map(([k, p]) => [k, p.url])) });
+    d = all;
   }
   setTimeout(() => push(false));
   return {
@@ -61,16 +63,22 @@ export function demoStore(emit, type) {
       f.onload = () => { d.photos[pid] = { url: f.result, private: false, by: uid, who: 'joint', ...meta }; push(); done(); };
       f.readAsDataURL(blob);
     }),
-    async signIn() {}, async invite() { return 'EXAMPLE234'; },
+    async signIn() {}, stopWait() {},
+    async dropPhoto(slot, name, date) { const p = id(); d.photos[p] = d.photos[slot]; delete d.photos[slot]; d.tx.push({ id: id(), type: 'photo', name, amount: 0, date, year: date.slice(0, 4), who: 'joint', by: uid, private: false, photo: p, slot, gone: Date.now() }); push(); },
+    async restore(x, date) {
+      const o = d[x.col].find((y) => y.id === x.id);
+      if (x.type === 'photo') { const pic = d.photos[x.photo]; if (d.photos[x.slot]) await this.dropPhoto(x.slot, x.name, date); d.photos[x.slot] = pic; o.type = 'restored'; } else delete o.gone;
+      push();
+    },
     async signOut() { location.hash = ''; location.reload(); },
     write(ops) {
       for (const o of ops) {
         if (o.col === 'photos') { if (o.patch) Object.assign(d.photos[o.id] ?? {}, o.patch); else delete d.photos[o.id]; continue; }
-        if (o.col === 'inbox') { d.inbox[uid] = d.inbox[uid].filter((x) => x.id !== o.id); continue; }
-        if (o.patch || o.comment) {
+        if (!o.data && BIN.includes(o.col) && !o.patch && !o.comment && o.react === undefined) { d[o.col].find((y) => y.id === o.id).gone = Date.now(); continue; }
+        if (o.react !== undefined || o.comment) {
           const x = d[o.col].find((y) => y.id === o.id);
-          if (o.comment) x.comments = [...(x.comments ?? []), o.comment];
-          for (const [path, val] of Object.entries(o.patch ?? {})) { const [a, b] = path.split('.'); if (b) x[a] = { ...x[a], [b]: val }; else x[a] = val; }
+          if (o.comment) x.comments = [...(x.comments ?? []), { ...o.comment, by: uid }];
+          if (o.react !== undefined) x.react = { ...x.react, [uid]: o.react };
           continue;
         }
         if (o.col === 'closes') { if (o.data) d.closes[o.id] = o.data; else delete d.closes[o.id]; continue; }
@@ -79,8 +87,6 @@ export function demoStore(emit, type) {
       }
       push();
     },
-    async newInbox() {}, inboxUrl: () => null,
-    async receive(texts) { d.inbox[uid].push(...texts.map((text) => ({ id: id(), text }))); push(); },
     setCouple(p) { for (const [k, x] of Object.entries(p)) { const [a, b] = k.split('.'); d.couple[a] = b ? { ...d.couple[a], [b]: x } : x; } push(); },
     setMe(p) { Object.assign(d.me[uid], p); push(); },
     swap() { uid = uid === 'a' ? 'b' : 'a'; push(false); },

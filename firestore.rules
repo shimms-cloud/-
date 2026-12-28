@@ -38,28 +38,20 @@ service cloud.firestore {
       }
     }
 
+    // 초대: 받은 사람이 신청(req)하고, 초대한 쪽이 그 사람을 승인(ok)해야 들어올 수 있다.
     match /invites/{code} {
+      function old() { return resource.data; }
+      function d() { return request.resource.data; }
       allow get: if request.auth != null;
-      allow create: if member(request.resource.data.coupleId)
-        && code.size() == 10
-        && request.resource.data.keys().hasOnly(['coupleId', 'expires'])
-        && request.resource.data.expires is timestamp
-        && request.resource.data.expires < request.time + duration.value(8, 'd');
-    }
-
-    // 휴대폰 자동화가 로그인 없이 결제 문자를 넣는 우편함. 40자리 주소를 아는 쪽은 넣기만 하고, 읽기는 주인만 한다.
-    match /inbox/{token} {
-      function mine() { return request.auth != null && get(/databases/$(db)/documents/inbox/$(token)).data.uid == uid(); }
-      allow create: if request.auth != null && token.size() == 40 && request.resource.data.keys().hasOnly(['uid'])
-        && request.resource.data.uid == uid();
-      allow get, delete: if request.auth != null && resource.data.uid == uid();
-      match /items/{item} {
-        allow create: if exists(/databases/$(db)/documents/inbox/$(token))
-          && request.resource.data.keys().hasOnly(['text'])
-          && request.resource.data.text is string
-          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000;
-        allow read, delete: if mine();
-      }
+      allow create: if member(d().coupleId) && code.size() == 10 && d().keys().hasOnly(['coupleId', 'expires'])
+        && d().expires is timestamp && d().expires < request.time + duration.value(25, 'h');
+      allow update: if request.auth != null && d().diff(old()).affectedKeys().hasOnly(['req'])
+        && old().expires > request.time && !('ok' in old()) && (!('req' in old()) || old().req.uid == uid())
+        && d().req.keys().hasOnly(['uid', 'name', 'email']) && d().req.uid == uid()
+        && d().req.name is string && d().req.name.size() <= 40 && d().req.email == request.auth.token.email;
+      allow update: if member(old().coupleId) && d().diff(old()).affectedKeys().hasOnly(['ok'])
+        && !('ok' in old()) && d().ok == old().req.uid;
+      allow delete: if member(old().coupleId);
     }
 
     match /couples/{id} {
@@ -67,7 +59,8 @@ service cloud.firestore {
 
       allow create: if request.auth != null
         && request.resource.data.members == [uid()]
-        && request.resource.data.keys().hasOnly(['members', 'names', 'ratio', 'type', 'color'])
+        && request.resource.data.keys().hasOnly(['members', 'names', 'ratio', 'type', 'color', 'limits'])
+        && small(request.resource.data.limits)
         && request.resource.data.names is map && request.resource.data.names.keys().hasOnly([uid()])
         && nameOk(request.resource.data.names[uid()])
         && request.resource.data.ratio == 50
@@ -80,15 +73,17 @@ service cloud.firestore {
       allow delete: if request.auth != null && resource.data.members == [uid()] && myCouple() != id
         && getAfter(/databases/$(db)/documents/app/count).data.last == id;
 
+      // 잠긴 값. 내용은 볼 수 없으니 크기만 본다.
+      function small(b) { return b is bytes && b.size() <= 8000; }
       function nameOk(n) { return n is string && n.size() > 0 && n.size() <= 40; }
 
       // 이름과 분담 비율 수정
       allow update: if request.auth != null && uid() in resource.data.members
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'ratio', 'limits', 'read', 'type', 'color', 'want'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'ratio', 'limits', 'read', 'type', 'color', 'want', 'invite'])
         && request.resource.data.get('read', {}) is map
         && request.resource.data.names is map && request.resource.data.names.keys().hasOnly(resource.data.members)
         && albumOk(resource.data, request.resource.data)
-        && request.resource.data.get('limits', {}) is map
+        && small(request.resource.data.limits)
         && request.resource.data.ratio is number
         && request.resource.data.ratio >= 0 && request.resource.data.ratio <= 100;
 
@@ -116,46 +111,56 @@ service cloud.firestore {
 
       function invited(code, coupleId) {
         let inv = get(/databases/$(db)/documents/invites/$(code)).data;
-        return inv.coupleId == coupleId && inv.expires > request.time;
+        return inv.coupleId == coupleId && inv.expires > request.time && inv.ok == uid();
       }
 
       match /closes/{month} {
-        allow read, write: if member(id);
+        allow read, delete: if member(id);
+        allow create, update: if member(id) && request.resource.data.keys().hasOnly(['enc']) && small(request.resource.data.enc);
       }
 
       match /chat/{msg} {
         allow read: if member(id);
-        allow create: if member(id) && request.resource.data.keys().hasOnly(['by', 'at', 'text', 'photo'])
-          && request.resource.data.by == uid() && request.resource.data.at is number
-          && request.resource.data.text is string && request.resource.data.text.size() <= 1000;
-        allow delete: if member(id) && resource.data.by == uid();
+        allow create: if member(id) && request.resource.data.keys().hasOnly(['by', 'at', 'enc'])
+          && request.resource.data.by == uid() && request.resource.data.at is number && small(request.resource.data.enc);
+        allow delete: if member(id) && (resource.data.by == uid() || alone());
       }
+
+      function alone() { return get(couplePath(id)).data.members.size() == 1; }
+      function seen(d) { return d.private == false || d.by == uid(); }
+      function owned(d) { return d.private is bool && d.by is string && d.who is string && (d.private == false || (d.by == uid() && d.who == uid())); }
+      // 새로 쓸 때는 내 이름으로, 고칠 때는 원래 이름이나 내 이름으로만 적는다.
+      function signed() { return request.resource.data.by == uid() || (resource != null && request.resource.data.by == resource.data.by); }
+      // 휴지통에 넣은 시각은 서버 시각만 받는다. 되살릴 때는 뗀다.
+      function binned() { return !('gone' in request.resource.data) || request.resource.data.gone == request.time
+        || (resource != null && request.resource.data.gone == resource.data.get('gone', null)); }
+      function expired() { return resource.data.get('gone', null) != null && resource.data.gone < request.time - duration.value(30, 'd'); }
 
       // 사진은 유료 저장소 대신 줄여서 문서에 담는다. 기록을 숨기면 그 사진도 같이 숨는다.
       match /photos/{photo} {
-        function seen(d) { return d.private == false || d.by == uid(); }
-        function fits(d) {
-          return d.keys().hasOnly(['data', 'private', 'by', 'who']) && d.data is bytes && d.data.size() <= 500000
-            && d.private is bool && d.by is string && (d.private == false || (d.by == uid() && d.who == uid()));
-        }
+        function fits(d) { return d.keys().hasOnly(['data', 'private', 'by', 'who', 'gone']) && d.data is bytes && d.data.size() <= 500000 && owned(d) && signed() && binned(); }
         allow get: if member(id) && (resource == null || seen(resource.data));
         allow list: if member(id) && seen(resource.data);
-        allow delete: if member(id) && seen(resource.data);
+        allow delete: if member(id) && seen(resource.data) && (resource.data.by == uid() || expired() || alone());
         allow create: if member(id) && fits(request.resource.data);
         allow update: if member(id) && seen(resource.data) && fits(request.resource.data);
       }
 
       match /{kind}/{item} {
         function known() { return kind in ['tx', 'plans', 'assets', 'events']; }
-        function visible(d) { return d.private == false || d.by == uid(); }
         function valid(d) {
-          return d.private is bool && d.by is string && d.who is string && d.keys().size() <= 25
-            && d.get('name', '').size() <= 200 && d.get('note', '').size() <= 200 && d.get('title', '').size() <= 200
-            && (d.private == false || (d.by == uid() && d.who == uid()));
+          return d.keys().hasOnly(['private', 'by', 'who', 'enc', 'year', 'gone', 'talk']) && small(d.enc) && owned(d) && signed() && binned()
+            && d.get('year', '') is string && d.get('year', '').size() <= 4;
         }
-        allow read, delete: if known() && member(id) && visible(resource.data);
-        allow create: if known() && member(id) && valid(request.resource.data);
-        allow update: if known() && member(id) && visible(resource.data) && valid(request.resource.data);
+        // 반응과 댓글은 사람마다 한 칸. 남의 칸은 쓰거나 고칠 수 없다.
+        function talkOk(old, d) {
+          return d.get('talk', {}).diff(old).affectedKeys().hasOnly([uid()]) && (!(uid() in d.get('talk', {})) || small(d.talk[uid()]));
+        }
+        allow read: if known() && member(id) && seen(resource.data);
+        // 30일이 지나야 완전히 지울 수 있다. 숨긴 내 것과 혼자 쓰던 가계부는 바로 지울 수 있다.
+        allow delete: if known() && member(id) && seen(resource.data) && (resource.data.private || expired() || alone());
+        allow create: if known() && member(id) && valid(request.resource.data) && talkOk({}, request.resource.data);
+        allow update: if known() && member(id) && seen(resource.data) && valid(request.resource.data) && talkOk(resource.data.get('talk', {}), request.resource.data);
       }
     }
   }

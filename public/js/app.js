@@ -4,6 +4,7 @@ import { esc } from './ui.js';
 import { parse, categorize, learnKey, CATS } from './parse.js';
 import { looksPay, splitPays, parsePay, group } from './pay.js';
 import { demoStore } from './store-demo.js';
+import { readInvite, readRescue } from './vault.js';
 
 const $ = (q, el = document) => el.querySelector(q);
 const view = $('#view'), sheet = $('#sheet'), nav = $('#tabs');
@@ -12,10 +13,10 @@ const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { ret
 const today = () => c.ymd(new Date());
 
 let store = null, s = null, dirty = false, onSubmit = null, rec = null;
-const ui = { month: c.monthOf(today()), today: today(), draft: '', owner: null, day: null, search: false, q: '', open: new Set(), joining: false, url: null, voice: !!Speech, demo: false, real: false, taxYear: Number(today().slice(0, 4)), code: '' };
+const ui = { month: c.monthOf(today()), today: today(), draft: '', owner: null, day: null, search: false, q: '', open: new Set(), joining: false, url: null, voice: !!Speech, demo: false, real: false, taxYear: Number(today().slice(0, 4)), code: '', rescue: '', pays: [], pinned: false };
 
 // ---------- 그리기 ----------
-const ROUTES = ['home', 'inbox', 'cal', 'chat', 'money', 'assets', 'more', 'tax', 'auto'];
+const ROUTES = ['home', 'inbox', 'cal', 'chat', 'money', 'assets', 'more', 'tax', 'trash'];
 const route = () => { const r = location.hash.slice(1); return !ROUTES.includes(r) || (['assets', 'tax'].includes(r) && !v.married(s)) ? 'home' : r; };
 function render(force) {
   if (s?.phase === 'ready' && route() === 'chat' && $('#msgs') && view.dataset.chat === s.uid) return liveChat();
@@ -23,22 +24,24 @@ function render(force) {
   if (!force && view.contains(document.activeElement) && document.activeElement.matches('input,textarea')) { dirty = true; return; }
   const was = view.contains(document.activeElement) && document.activeElement.closest('[data-act]');
   dirty = false; ui.today = today();
-  const ready = s?.phase === 'ready';
+  const ready = s?.phase === 'ready' && s.saved !== false;
   nav.hidden = !ready;
   document.documentElement.dataset.color = (ready && s.couple.color) || 'white';
   if (!s) view.innerHTML = ui.demo ? v.start(ui) : v.intro(ui);
   else if (s.phase === 'loading') view.innerHTML = v.wait('불러오는 중이에요');
   else if (s.phase === 'signedOut') view.innerHTML = v.intro(ui);
-  else if (s.phase === 'noCouple') view.innerHTML = v.start(ui);
+  else if (s.phase === 'noCouple') view.innerHTML = s.wait ? v.waiting(s) : v.start(ui);
+  else if (s.phase === 'locked') view.innerHTML = v.locked(ui);
+  else if (!ready) view.innerHTML = v.recovery(s);
   if (!ready) return;
-  refreshTalk(); dropJunk(); ui.url = store.inboxUrl();
+  guard(); refreshTalk();
   const r = route();
   store.needYears([...new Set([ui.month.slice(0, 4), ui.today.slice(0, 4), c.weekStart(ui.today).slice(0, 4), r === 'tax' ? String(ui.taxYear) : r === 'home' ? String(ui.today.slice(0, 4) - 1) : ui.month.slice(0, 4)])]);
   const demo = ui.demo ? `<div class="demo"><span>예시 데이터, ${esc(s.couple.names[s.uid])}님 화면</span><button class="link" data-act="swap">상대 화면 보기</button></div>` : '';
   view.innerHTML = demo + v[r](s, ui); const talking = r === 'chat' && !!H().partner; view.dataset.chat = talking ? s.uid : '';
   wantPhotos(); refreshSlots(); nav.hidden = talking;
   if (talking) liveChat(true);
-  nav.innerHTML = v.dock(s, r, v.inboxList(s, ui).length);
+  nav.innerHTML = v.dock(s, r, v.inboxList(ui).length);
   // 다시 그려도 키보드와 화면 낭독기가 누르던 자리를 잃지 않게 한다.
   if (was) [...view.querySelectorAll('[data-act]')].find((b) => ['act', 'v', 'id'].every((k) => b.dataset[k] === was.dataset[k]))?.focus({ preventScroll: true });
 }
@@ -51,7 +54,8 @@ function liveChat(first) {
   const last = s.chat.filter((x) => x.by !== s.uid).at(-1)?.at ?? 0;
   if (!document.hidden && last > (s.couple.read?.[s.uid] ?? 0)) setTimeout(() => store.setCouple({ [`read.${s.uid}`]: last }));
 }
-document.addEventListener('visibilitychange', () => document.hidden || render());
+let left = 0;
+document.addEventListener('visibilitychange', () => { if (document.hidden) { left = Date.now(); return; } if (Date.now() - left > 6e4) { open4 = false; guard(); } render(); });
 view.addEventListener('focusout', () => setTimeout(() => dirty && render()));
 addEventListener('hashchange', () => { document.activeElement?.blur?.(); render(true); scrollTo(0, 0); });
 
@@ -77,7 +81,7 @@ function clearError(form) {
   form.querySelectorAll('[aria-invalid]').forEach((i) => { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); });
 }
 const need = (d, ...rules) => { for (const [at, ok, msg] of rules) if (!ok) return { at, msg }; };
-const ERR = { 'permission-denied': '들어갈 수 없어요. 이미 둘이 쓰는 가계부이거나 코드가 맞지 않아요.', full: '지금은 새 가계부를 만들 수 없어요. 준비한 자리가 모두 찼을 수 있어요. 받은 초대 코드로는 들어갈 수 있어요.', 'own-code': '내가 만든 코드예요. 상대방에게 보내주세요.', paired: '이미 둘이 쓰는 가계부가 있어서 들어갈 수 없어요.', 'bad-photo': '이 사진은 열 수 없어요. 다른 사진을 골라주세요.', 'bad-code': '초대 코드가 맞지 않거나 기간이 지났어요. 새 코드를 받아주세요.', 'test-failed': '시험 결제를 보내지 못했어요. 주소를 새로 만들어 다시 해보세요.', offline: '인터넷에 연결된 뒤 다시 눌러주세요.',
+const ERR = { 'permission-denied': '들어갈 수 없어요. 초대가 끝났거나 이미 둘이 쓰는 가계부예요. 새 링크를 받아주세요.', full: '지금은 새 가계부를 만들 수 없어요. 준비한 자리가 모두 찼을 수 있어요. 받은 초대 링크로는 들어갈 수 있어요.', 'own-code': '내가 만든 링크예요. 상대방에게 보내주세요.', paired: '이미 둘이 쓰는 가계부가 있어서 들어갈 수 없어요.', 'bad-photo': '이 사진은 열 수 없어요. 다른 사진을 골라주세요.', 'bad-code': '초대 링크가 취소됐거나 기간이 지났어요. 새 링크를 받아주세요.', refused: '상대방이 거절했거나 초대를 취소했어요.', 'bad-recovery': '복구 코드가 맞지 않아요. 20자리를 다시 확인해주세요.', 'bad-rescue': '이 가계부의 링크가 아니에요. 상대방에게 새로 받아주세요.', 'no-storage': '이 브라우저는 열쇠를 저장할 수 없어요. 시크릿 창이 아닌 Safari나 Chrome에서 열어주세요.', offline: '인터넷에 연결된 뒤 다시 눌러주세요.',
   unavailable: '인터넷 연결을 확인해주세요.', 'auth/unauthorized-domain': '이 주소는 로그인 허용 목록에 없어요. Firebase 인증 설정에 추가해주세요.', 'auth/operation-not-allowed': 'Firebase 인증 설정에서 Google 로그인을 켜주세요.', 'auth/configuration-not-found': 'Firebase에서 인증을 먼저 시작해주세요.' };
 const fail = (e) => toast(ERR[e?.code] ?? ERR[e?.message] ?? `저장하거나 불러오지 못했어요 (${e?.code ?? '알 수 없는 오류'})`);
 
@@ -103,11 +107,14 @@ const slot = (id, t, sub) => `<div class="slot"><h3>${t}</h3><small>${sub}</smal
 const slots = () => slot(ui.month, `${Number(ui.month.slice(5))}월 사진`, '달력 맨 위와 이 달 카드에 걸려요') + slot('bg', '둘이 같이 쓰는 배경', '채팅 배경이 되고, 달 사진이 없는 달에도 걸려요');
 function refreshSlots() { const el = $('#slots'); if (el) el.innerHTML = slots(); }
 const photosSheet = () => openSheet('둘의 사진', `<small>누가 바꾸든 두 사람 화면이 같이 바뀌어요.</small><div id="slots">${slots()}</div>`, null, null);
+const slotName = (k) => (k === 'bg' ? '함께 쓰는 배경' : `${Number(k.slice(5))}월 사진`);
+const takeDown = (k) => store.dropPhoto(k, slotName(k), ui.today);
 async function picked(input) {
   const f = input.files[0], k = input.dataset.photo; if (!f) return;
   const blob = await shrink(f); input.value = '';
   if (k === 'tx') { shot = blob; const r = new FileReader(); r.onload = () => { const el = $('#shot'); if (el) el.innerHTML = `<img src="${r.result}" alt="고른 사진">`; }; r.readAsDataURL(blob); return; }
   if (k === 'chat') { const id = pid(); await store.savePhoto(id, blob); return send('', id); }
+  if (s.photos[k]) await takeDown(k);
   await store.savePhoto(k, blob); toast('두 사람 화면에 걸었어요.');
 }
 function send(body, photo) { store.write([{ col: 'chat', data: { by: s.uid, at: Date.now(), text: body, ...(photo && { photo }) } }]); scrollTo(0, document.documentElement.scrollHeight); }
@@ -191,15 +198,6 @@ const defaultDate = () => (ui.month === c.monthOf(ui.today) ? ui.today : `${ui.m
 // 상대가 댓글을 달면 열어둔 시트에도 바로 보인다. 숨긴 기록에는 말을 걸 상대가 없다.
 const talkBlock = (t) => (t && !t.private && H().B ? `<div class="f"><span>한마디</span><div id="talk" data-id="${esc(t.id)}">${v.talk(s, t)}</div><div class="line"><input id="say" aria-label="댓글" placeholder="댓글 쓰기" maxlength="200" autocomplete="off"><button type="button" class="pill on" data-act="say" data-id="${esc(t.id)}">보내기</button></div></div>` : '');
 function refreshTalk() { const el = $('#talk'), t = el && find('tx', el.dataset.id); if (t) el.innerHTML = v.talk(s, t); }
-// 인증번호나 광고가 섞여 들어오면 보여주지 않고 바로 지운다.
-const junk = new Set();
-function dropJunk() {
-  const bad = s.inbox.filter((x) => !junk.has(x.id) && parsePay(x.text, ui.today).skip);
-  if (!bad.length) return;
-  bad.forEach((x) => junk.add(x.id));
-  setTimeout(() => store.write(bad.map((x) => ({ col: 'inbox', id: x.id }))));
-}
-
 function txSheet(t, type = t?.type, from) {
   shot = null;
   const x = t ?? from?.data ?? { date: defaultDate(), who: s.uid, payer: s.uid, pay: pref.get('pay') ?? 'credit', cat: '', name: '' };
@@ -213,12 +211,18 @@ function txSheet(t, type = t?.type, from) {
     const { id, ...old } = (t && find('tx', t.id)) ?? t ?? {}, own = owner(d, t), pic = shot ? old.photo ?? pid() : old.photo;
     if (shot) await store.savePhoto(pic, shot, own);
     else if (pic && !!old.private !== own.private) store.write([{ col: 'photos', id: pic, patch: own }]);
-    store.write([...(from?.ids ?? []).map((i) => ({ col: 'inbox', id: i })), { col: 'tx', id, data: { ...old, type: d.type ?? type, name: d.name.trim(), amount, date: d.date, year: d.date.slice(0, 4), cat: d.cat ?? '', payer: d.payer ?? d.who, pay: d.pay ?? 'etc', avoid: d.avoid === 'on', ...(d.note?.trim() || old.note ? { note: d.note?.trim() ?? '' } : {}), ...(pic && { photo: pic }), ...own } }]);
+    forget(from?.ids);
+    store.write([{ col: 'tx', id, data: { ...old, type: d.type ?? type, name: d.name.trim(), amount, date: d.date, year: d.date.slice(0, 4), cat: d.cat ?? '', payer: d.payer ?? d.who, pay: d.pay ?? 'etc', avoid: d.avoid === 'on', ...(d.note?.trim() || old.note ? { note: d.note?.trim() ?? '' } : {}), ...(pic && { photo: pic }), ...own } }]);
     if ((t || from) && type === 'spend' && d.cat !== x.cat) learn({ [learnKey(d.name)]: d.cat });
     if (d.pay) pref.set('pay', d.pay);
   });
-  onDelete = () => store.write(wipe(find('tx', t.id) ?? t));
+  onDelete = () => store.write([{ col: 'tx', id: t.id, data: null }]);
   syncForm(); wantPhotos();
+}
+async function share(text, link) {
+  if (navigator.share) await navigator.share({ text, url: link }).catch(() => {});
+  else { await navigator.clipboard.writeText(link); toast('링크를 복사했어요.'); }
+  return true;
 }
 const learn = (o) => store.setMe({ learned: { ...s.me.learned, ...o } });
 
@@ -248,7 +252,7 @@ function addSheet() {
     if (looksPay(ui.draft)) {
       const texts = splitPays(ui.draft), ok = group(texts.map((text, i) => ({ id: i, text })), ui.today).filter((p) => !p.skip).length;
       if (!ok) return toast('결제 문자가 아닌 것 같아요. "점심 9000"처럼 적어주세요.') ?? true;
-      await store.receive(texts); ui.draft = ''; ui.search = false; ui.month = c.monthOf(ui.today); location.hash = 'inbox'; scrollTo(0, 0);
+      ui.pays.push(...texts.filter((t) => !parsePay(t, ui.today).skip).map((text) => ({ id: pid(), text }))); ui.draft = ''; ui.search = false; ui.month = c.monthOf(ui.today); location.hash = 'inbox'; scrollTo(0, 0);
       return { done: `결제 ${ok}건을 읽었어요. 누구 돈인지 골라주세요.` };
     }
     return splitSheet() ?? true;
@@ -360,22 +364,65 @@ function albumSheet() {
 }
 
 // 둘이 따로 가입했을 때 한쪽으로 합친다. 혼자 쓰던 가계부는 지워지므로 먼저 알린다.
-function moveSheet(code = '') {
+function moveSheet(link = '') {
   const h = H();
-  openSheet('상대방 가계부로 들어가기', `${text('code', '받은 초대 코드', code, 'autocapitalize="characters"')}${text('name', '내 이름이나 애칭', h.name(s.uid), 'maxlength="12"')}
-    <p class="ask"><b>지금 혼자 쓰던 가계부는 지워져요.</b> 적어둔 기록과 사진을 되돌릴 수 없어요. 남기고 싶으면 더보기에서 엑셀용 파일로 먼저 내보내세요.</p>${check('sure', '지워져도 괜찮아요', '', false)}`, async (d) => {
-    const c10 = d.code.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const bad = need(d, ['code', c10, '받은 초대 코드를 넣어주세요.'], ['name', d.name.trim(), '이름을 적어주세요.'], ['sure', d.sure === 'on', '지워져도 괜찮은지 확인해주세요.']);
+  openSheet('상대방 가계부로 들어가기', `${field('받은 초대 링크', `<input name="link" value="${esc(link)}" autocomplete="off">`)}${text('name', '내 이름이나 애칭', h.name(s.uid))}
+    <p class="ask"><b>상대방이 승인하면 지금 혼자 쓰던 가계부는 지워져요.</b> 적어둔 기록과 사진을 되돌릴 수 없어요. 남기고 싶으면 더보기에서 엑셀용 파일로 먼저 내보내세요.</p>${check('sure', '지워져도 괜찮아요', '', false)}`, async (d) => {
+    const inv = readInvite(d.link);
+    const bad = need(d, ['link', inv, '받은 초대 링크를 그대로 붙여넣어주세요.'], ['name', d.name.trim(), '이름을 적어주세요.'], ['sure', d.sure === 'on', '지워져도 괜찮은지 확인해주세요.']);
     if (bad) return bad;
     if (!navigator.onLine) throw new Error('offline');
-    await store.join(c10, d.name.trim());
-  }, '들어가기');
+    await store.request(inv, d.name.trim()); clearLink();
+    return { done: '신청했어요. 상대방이 승인하면 옮겨 가요.' };
+  }, '들어가기 신청');
 }
+// 로그인하느라 화면이 바뀌어도 받은 링크를 잃지 않게 이 창에만 잠깐 둔다.
+const clearLink = () => { ui.code = ''; ui.joining = false; sessionStorage.removeItem('link'); };
 // 이미 가계부가 있는 사람이 초대 링크를 눌렀을 때
 function openedLink() {
-  const code = ui.code; ui.code = ''; history.replaceState(null, '', '#home');
-  if (H().B) toast(ERR.paired); else moveSheet(code);
+  const link = ui.code; clearLink();
+  if (H().B) toast(ERR.paired); else moveSheet(link);
 }
+let knocked = null;
+function knock() { knocked = s.invite.code; openSheet(`${esc(s.invite.req.name)}님이 들어오려고 해요`, `<div id="knock">${v.asking(s)}</div>`, null, null); }
+
+// ---------- 앱 잠금 ----------
+// 화면을 가리는 용도다. 이 기기에 저장된 자료까지 암호로 바꾸지는 않는다.
+const lockBox = $('#lock'), pinKey = () => (ui.demo ? 'pin-demo' : 'pin');
+let open4 = false, pad = { mode: 'check', typed: '', first: '', msg: '' };
+const hash = async (salt, t) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + t)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const pin = () => JSON.parse(pref.get(pinKey()) || 'null');
+const TITLE = { check: '비밀번호 4자리', new: '새 비밀번호 4자리', again: '한 번 더 넣어주세요' };
+const cover = () => document.documentElement.toggleAttribute('data-locked', ui.pinned && !open4);
+function drawPad() {
+  const at = document.activeElement?.dataset?.v;
+  lockBox.innerHTML = v.pad(TITLE[pad.mode], pad.typed.length, pad.msg) + (pad.mode === 'check' ? '<button type="button" class="link" data-act="forgotPin">비밀번호를 잊었어요</button>' : '<button type="button" class="link" data-act="shutPad">그만두기</button>') + '</div>';
+  if (!lockBox.open) lockBox.showModal();
+  if (at) $(`[data-v="${at}"]`, lockBox)?.focus();
+}
+function guard() { ui.pinned = !!pin(); cover(); if (ui.pinned && !open4 && !lockBox.open) { pad = { mode: 'check', typed: '', first: '', msg: '' }; drawPad(); } }
+lockBox.addEventListener('cancel', (e) => { if (pad.mode === 'check') e.preventDefault(); });
+lockBox.addEventListener('close', () => { if (ui.pinned && !open4) drawPad(); }); // 뒤로 가기로 닫히는 브라우저가 있다
+lockBox.addEventListener('keydown', (e) => { if (/^\d$/.test(e.key)) digit(e.key); else if (e.key === 'Backspace') digit('x'); });
+async function digit(x) {
+  const p = pin(), wait = pad.mode === 'check' ? (p.until ?? 0) - Date.now() : 0;
+  if (wait > 0) { pad.msg = `여러 번 틀렸어요. ${Math.ceil(wait / 1000)}초 뒤에 다시 해주세요.`; pad.typed = ''; return drawPad(); }
+  pad.msg = ''; pad.typed = x === 'x' ? pad.typed.slice(0, -1) : (pad.typed + x).slice(0, 4);
+  const t = pad.typed; if (t.length < 4) return drawPad();
+  pad.typed = '';
+  if (pad.mode === 'new') { pad.mode = 'again'; pad.first = t; return drawPad(); }
+  if (pad.mode === 'again') {
+    if (t !== pad.first) { pad = { mode: 'new', typed: '', first: '', msg: '두 번 넣은 숫자가 달라요. 처음부터 다시 해주세요.' }; return drawPad(); }
+    const salt = crypto.randomUUID(); pref.set(pinKey(), JSON.stringify({ salt, hash: await hash(salt, t), bad: 0 }));
+    open4 = true; ui.pinned = true; lockBox.close(); toast('앱 잠금을 켰어요.'); return render(true);
+  }
+  if (await hash(p.salt, t) === p.hash) { pref.set(pinKey(), JSON.stringify({ ...p, bad: 0, until: 0 })); open4 = true; cover(); return lockBox.close(); }
+  const bad = (p.bad ?? 0) + 1; pref.set(pinKey(), JSON.stringify({ ...p, bad, until: bad % 5 ? 0 : Date.now() + 3e4 }));
+  pad.msg = '비밀번호가 달라요.'; drawPad();
+}
+const newPin = () => { shut(); pad = { mode: 'new', typed: '', first: '', msg: '' }; drawPad(); };
+const pinSheet = () => (ui.pinned ? openSheet('앱 잠금', '<p>앱을 열 때와 1분 넘게 자리를 비웠을 때 비밀번호를 물어요.</p><button type="button" class="btn" data-act="newPin">비밀번호 바꾸기</button><button type="button" class="btn sub" data-act="dropPin">잠금 끄기</button>', null, null) : newPin());
+const dropPin = () => { localStorage.removeItem(pinKey()); ui.pinned = false; open4 = false; cover(); };
 
 function csv() {
   const h = H(), y = ui.month.slice(0, 4), T = { spend: '소비', irregular: '비정기' };
@@ -398,9 +445,8 @@ function voice() {
 // ---------- 누르기 ----------
 const find = (k, id) => s[k].find((x) => x.id === id);
 // 서버 응답을 기다리지 않고 바로 계산에 쓰도록 화면 쪽 값을 먼저 바꾼다.
-const wipe = (t) => [{ col: 'tx', id: t.id, data: null }, ...(t.photo ? [{ col: 'photos', id: t.photo, data: null }] : [])];
-const pending = (b) => group(s.inbox, ui.today).find((p) => p.ids.join(',') === b.dataset.id);
-const drop = (p) => p.ids.map((id) => ({ col: 'inbox', id }));
+const pending = (b) => group(ui.pays, ui.today).find((p) => p.ids.join(',') === b.dataset.id);
+const forget = (ids = []) => { ui.pays = ui.pays.filter((x) => !ids.includes(x.id)); };
 const setTax = (patch) => { s.me = { ...s.me, tax: { ...s.me.tax, [ui.taxYear]: { ...s.me.tax?.[ui.taxYear], ...patch } } }; store.setMe({ tax: s.me.tax }); };
 const acts = {
   month: (b) => { ui.month = c.addMonth(ui.month, Number(b.dataset.v)); render(true); },
@@ -420,33 +466,23 @@ const acts = {
     setTax(patch); toast('앱에 적은 카드값을 넣었어요.');
   },
   photos: photosSheet, card: cardSheet,
-  dropPhoto: (b) => { store.write([{ col: 'photos', id: b.dataset.id, data: null }]); },
+  dropPhoto: (b) => takeDown(b.dataset.id),
   unsend: (b) => { const x = find('chat', b.dataset.id); store.write([{ col: 'chat', id: x.id, data: null }, ...(x.photo ? [{ col: 'photos', id: x.photo, data: null }] : [])]); },
   add: quickSheet, addMany: addSheet, keep: (b) => { const t = find('tx', b.dataset.id); if (t) txSheet(t); }, limits: limitsSheet, event: (b) => eventSheet(find('events', b.dataset.id)), addEvent: (b) => eventSheet(null, b.dataset.v),
-  react: (b) => { const t = find('tx', b.dataset.id); store.write([{ col: 'tx', id: t.id, patch: { [`react.${s.uid}`]: t.react?.[s.uid] === b.dataset.v ? '' : b.dataset.v } }]); },
+  react: (b) => { const t = find('tx', b.dataset.id); store.write([{ col: 'tx', id: t.id, react: t.react?.[s.uid] === b.dataset.v ? '' : b.dataset.v }]); },
   say: (b) => {
     const el = $('#say'), body = el.value.trim(); if (!body) return el.focus();
-    store.write([{ col: 'tx', id: b.dataset.id, comment: { by: s.uid, text: body, at: Date.now() } }]); el.value = '';
+    store.write([{ col: 'tx', id: b.dataset.id, comment: { text: body, at: Date.now() } }]); el.value = '';
   },
   inSave: (b) => {
     const p = pending(b); if (!p) return;
-    store.write([...drop(p), { col: 'tx', data: { type: 'spend', name: p.name, amount: p.amount, cat: categorize(p.name, s.me.learned), date: p.date, year: p.date.slice(0, 4), who: b.dataset.v, payer: s.uid, pay: p.pay, avoid: false, private: false, by: s.uid } }]);
-    toast(`${p.name} ${c.won(p.amount)}, 저장했어요.`);
+    forget(p.ids);
+    store.write([{ col: 'tx', data: { type: 'spend', name: p.name, amount: p.amount, cat: categorize(p.name, s.me.learned), date: p.date, year: p.date.slice(0, 4), who: b.dataset.v, payer: s.uid, pay: p.pay, avoid: false, private: false, by: s.uid } }]);
+    toast(`${p.name} ${c.won(p.amount)}, 저장했어요.`); render(true);
   },
   inEdit: (b) => { const p = pending(b); if (p) txSheet(null, 'spend', { ids: p.ids, data: { name: p.name, amount: p.amount || undefined, cat: categorize(p.name, s.me.learned), date: p.date, who: s.uid, payer: s.uid, pay: p.pay } }); },
-  inDrop: (b) => { const p = pending(b); if (p) store.write(drop(p)); },
-  inCancel: (b) => { const p = pending(b), t = p && v.cancelled(s, p); if (t) { store.write([...drop(p), ...wipe(t)]); toast('취소된 결제를 지웠어요.'); } },
-  newInbox: async (b) => {
-    if (ui.url && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = '한 번 더 누르면 예전 주소는 못 써요'; return; }
-    await store.newInbox(); toast('주소를 만들었어요.');
-  },
-  copyUrl: async () => { await navigator.clipboard.writeText(ui.url); toast('주소를 복사했어요.'); },
-  testPay: async () => {
-    const sample = `[Web발신]\n시험카드 승인 1,000원 ${ui.today.slice(5).replace('-', '/')} 12:00 시험 결제`;
-    if (ui.demo) await store.receive([sample]);
-    else { const r = await fetch(ui.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { text: { stringValue: sample } } }) }); if (!r.ok) throw new Error('test-failed'); }
-    ui.month = c.monthOf(ui.today); location.hash = 'inbox'; toast('시험 결제가 들어왔어요. 확인하고 빼주세요.');
-  },
+  inDrop: (b) => { const p = pending(b); if (p) { forget(p.ids); render(true); } },
+  inCancel: (b) => { const p = pending(b), t = p && v.cancelled(s, p); if (t) { forget(p.ids); store.write([{ col: 'tx', id: t.id, data: null }]); toast('취소된 결제를 지웠어요.'); } },
   tx: (b) => txSheet(find('tx', b.dataset.id)), addTx: (b) => txSheet(null, b.dataset.v), voice,
   plans: plansSheet, plan: (b) => planSheet(find('plans', b.dataset.id)), addPlan: (b) => planSheet(null, b.dataset.v),
   asset: (b) => assetSheet(find('assets', b.dataset.id)), addAsset: () => assetSheet(null),
@@ -454,17 +490,31 @@ const acts = {
   album: albumSheet, csv, shut, moveIn: () => moveSheet(),
   del: (b) => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '한 번 더 누르면 지워요'; return; }
-    onDelete(); shut(); toast('지웠어요.');
+    onDelete(); shut(); toast('지웠어요. 30일 안에 휴지통에서 되살릴 수 있어요.');
   },
   invite: async () => {
-    const code = await store.invite(), link = `${location.origin}/#join-${code}`;
-    openSheet('초대 코드', `<p class="codebox">${code}</p><small>7일 안에 상대방이 로그인한 뒤 넣으면 돼요. 상대방 한 명만 들어올 수 있어요. 다른 사람에게는 보내지 마세요.</small>`, async () => {
-      if (navigator.share) await navigator.share({ text: `두주머니 초대 코드: ${code}`, url: link }).catch(() => {});
-      else { await navigator.clipboard.writeText(link); toast('초대 링크를 복사했어요.'); }
-      return true;
-    }, '초대 링크 보내기');
+    const link = `${location.origin}/#${await store.invite()}`, h = Math.max(1, Math.round((s.invite ? s.invite.expires - Date.now() : 864e5) / 36e5));
+    openSheet('상대방 초대', `<p>링크를 보내면 상대방이 신청할 수 있어요. 들어오기 전에 내가 한 번 더 확인해요.</p><p class="ask"><b>초대 링크</b><br>${h}시간 뒤에 닫혀요. 상대방에게만 보내주세요.</p><button type="button" class="btn sub" data-act="uninvite">링크 취소하기</button>`, () => share('두주머니 가계부에 초대할게요.', link), '초대 링크 보내기');
   },
-  signIn: () => store.signIn(), signOut: () => store.signOut(), reload: () => location.reload(),
+  uninvite: async () => { await store.cancelInvite(); shut(); toast('초대를 취소했어요. 보낸 링크는 이제 쓸 수 없어요.'); },
+  knock, approve: async (b) => { await store.approve(b.dataset.id); shut(); toast('승인했어요. 곧 들어와요.'); },
+  refuse: async () => { await store.cancelInvite(); shut(); toast('거절했어요. 보낸 링크도 이제 쓸 수 없어요.'); },
+  stopWait: () => { store.stopWait(); render(true); },
+  restore: async (b) => { await store.restore(s.trash.find((x) => x.id === b.dataset.id), ui.today); toast('되살렸어요.'); },
+  code: () => openSheet('복구 코드', `${v.codeBox(s.recovery)}<p>새 휴대폰이나 다른 브라우저에서 기록을 열 때 써요. 다른 사람에게 보여주지 마세요.</p>`, null, null),
+  copyCode: async () => { await navigator.clipboard.writeText(v.showCode(s.recovery)); toast('복사했어요. 안전한 곳에 붙여넣어 두세요.'); },
+  rescue: () => openSheet('상대방 기록 열어주기', '<p>상대방이 복구 코드를 잃어버렸을 때, 함께 쓴 기록을 다시 열 수 있는 링크를 보내요.</p><p class="ask"><b>상대방에게만 보내주세요.</b> 이 링크에는 우리 기록의 열쇠가 들어 있어요. 상대방 계정으로 로그인해야 열려요.</p>', () => share('두주머니 기록을 여는 링크예요.', `${location.origin}/#open-${store.rescueKey()}`), '링크 보내기'),
+  pin: pinSheet, newPin, dropPin: () => { dropPin(); shut(); toast('앱 잠금을 껐어요.'); render(true); }, digit: (b) => digit(b.dataset.v), shutPad: () => { lockBox.close(); render(true); },
+  forgotPin: async (b) => {
+    if (!ui.demo && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = '로그아웃해야 풀려요. 다시 열 때 복구 코드가 필요해요. 계속하려면 한 번 더 누르세요'; return; }
+    if (!ui.demo && !navigator.onLine) throw new Error('offline');
+    dropPin(); if (ui.demo) { open4 = true; lockBox.close(); open4 = false; return render(true); }
+    await store.signOut();
+  },
+  signIn: () => store.signIn(), signOut: () => {
+    if (s.phase !== 'ready') return store.signOut();
+    openSheet('로그아웃', `<p>이 기기에 있는 기록과 열쇠를 지워요. <b>다시 로그인하면 복구 코드를 넣어야 기록이 열려요.</b></p>${v.codeBox(s.recovery)}${check('ok', '복구 코드를 저장했어요', '', false)}`, async (d) => { if (d.ok !== 'on') return { at: 'ok', msg: '저장했는지 확인해주세요.' }; dropPin(); await store.signOut(); }, '로그아웃하기');
+  }, reload: () => location.reload(),
   demo: () => { ui.demo = true; ui.joining = false; ui.month = c.monthOf(today()); s = null; history.replaceState(null, '', '#home'); render(true); scrollTo(0, 0); },
   swap: () => store.swap(), reset: () => { store.reset(); toast('예시 데이터를 되돌렸어요.'); },
 };
@@ -499,14 +549,17 @@ document.addEventListener('submit', async (e) => {
   btn.disabled = true;
   try {
     if (f.dataset.form === 'join') {
-      const code = (d.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const inv = readInvite(d.link);
       if (!d.name.trim()) return showError(f, { at: 'name', msg: '이름을 적어주세요.' });
-      if (ui.joining && !code) return showError(f, { at: 'code', msg: '받은 초대 코드를 넣어주세요.' });
+      if (ui.joining && !inv) return showError(f, { at: 'link', msg: '받은 초대 링크를 그대로 붙여넣어주세요.' });
       ui.entered = true;
-      await (code ? store.join(code, d.name.trim()) : store.create(d.name.trim(), d.type));
-      history.replaceState(null, '', '#home');
+      await (inv ? store.request(inv, d.name.trim()) : store.create(d.name.trim(), d.type));
+      clearLink(); history.replaceState(null, '', '#home'); document.activeElement?.blur?.(); render(true); scrollTo(0, 0);
       return;
     }
+    if (f.dataset.form === 'saved') { if (d.ok !== 'on') return showError(f, { at: 'ok', msg: '저장했는지 확인해주세요.' }); store.savedCode(); render(true); scrollTo(0, 0); return; }
+    if (f.dataset.form === 'unlock') return await store.unlock(d.code);
+    if (f.dataset.form === 'rescue') { const key = readRescue(d.link); if (!key) return showError(f, { at: 'link', msg: '상대방이 보낸 링크를 그대로 붙여넣어주세요.' }); await store.rescue(key); sessionStorage.removeItem('link'); return; }
     const r = await onSubmit(d);
     if (r?.msg) return showError(f, r);
     if (r === true) return;
@@ -516,12 +569,18 @@ document.addEventListener('submit', async (e) => {
 });
 
 // ---------- 시작 ----------
-const emit = (next) => { s = { ...next }; render(); if (ui.code && s.phase === 'ready' && !ui.demo && !ui.entered) openedLink(); };
+const emit = (next) => { s = { ...next }; render(); if (s.phase !== 'ready' || s.saved === false || ui.demo) return;
+  if (ui.code && !ui.entered) openedLink();
+  const req = s.invite?.req; if (req && s.invite.code !== knocked && !sheet.open) knock();
+  if (!req && $('#knock')) shut();
+};
 async function boot() {
-  ui.code = location.hash.match(/^#join-([A-Z0-9]{10})$/)?.[1] ?? ''; ui.joining = !!ui.code;
   const host = location.hostname, hosted = /\.(web\.app|firebaseapp\.com)$/.test(host);
   // 로그인이 막히지 않도록 인증 주소와 같은 firebaseapp.com으로 모은다.
   if (host.endsWith('.web.app') && !host.includes('--')) return location.replace(`https://${host.replace('.web.app', '.firebaseapp.com')}/${location.hash}`);
+  // 링크 속 열쇠가 주소창과 방문 기록에 남지 않게 바로 지운다.
+  if (readInvite(location.hash) || readRescue(location.hash)) { sessionStorage.setItem('link', location.href); history.replaceState(null, '', '#home'); }
+  const link = sessionStorage.getItem('link'); if (readInvite(link)) { ui.code = link; ui.joining = true; } else if (readRescue(link)) ui.rescue = link;
   view.innerHTML = v.wait('불러오는 중이에요');
   let config = null;
   try { const r = await fetch('/__/firebase/init.json'); if (r.ok) config = await r.json(); } catch { /* Firebase 밖에서 연 경우 */ }

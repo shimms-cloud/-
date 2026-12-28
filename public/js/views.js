@@ -4,6 +4,8 @@ import { demoPhotos as D } from './demo-photos.js';
 import { cardDeduction, saved, compare } from './tax.js';
 import { group } from './pay.js';
 import { categorize } from './parse.js';
+import { showCode } from './vault.js';
+export { showCode };
 
 const { won, man, sum } = c;
 export const ASSET_CATS = ['집·보증금', '투자', '예적금', '연금', '기타', '대출'];
@@ -64,12 +66,18 @@ function book(s, ui, h) {
     ${pots || `<div class="line sum"><span>예산을 정하면 남은 돈을 보여드려요</span>${more1('plans', '예산 짜기')}</div>`}
     ${t && t.amount ? `<button class="l sum" data-act="close"><span>정산<small>${esc(h.name(t.from))}님이 ${esc(h.name(t.to))}님에게${cl?.sent ? ', 보냈어요' : ''}</small></span><b>${won(t.amount)}</b></button>` : ''}`);
 }
-export function inboxList(s, ui) { return group(s.inbox, ui.today).filter((p) => !p.skip); }
+export function inboxList(ui) { return group(ui.pays, ui.today).filter((p) => !p.skip); }
 export const cancelled = (s, p) => s.tx.filter((t) => mine(t) && t.payer === s.uid && t.amount === p.amount && t.date <= p.date).sort(byDate)[0];
 const ask = (s, h) => (s.couple.want && s.couple.want !== s.uid && !married(s) ? `<section class="ask"><p>${esc(h.name(s.couple.want))}님이 부부 앨범으로 바꾸자고 했어요. 바꾸면 서로의 자산과 대출이 보여요.</p><div class="pills"><button class="pill on" data-act="marry" data-v="1">바꾸기</button><button class="pill" data-act="marry">그대로 두기</button></div></section>` : '');
 
+// 초대받은 사람이 신청하면 이메일을 보고 승인한다.
+export const asking = (s) => (s.invite?.req ? `<p>승인하면 함께 보는 기록을 모두 볼 수 있어요. 나만 보기 기록은 보이지 않아요.</p><p class="codebox mail">${esc(s.invite.req.email)}</p><p>내가 초대한 사람의 계정이 맞나요?</p><button type="button" class="btn" data-act="approve" data-id="${esc(s.invite.req.uid)}">맞아요, 들어오게 하기</button><button type="button" class="btn sub" data-act="refuse">아니에요, 거절하기</button>` : '');
+const alone = (s) => (s.wait ? `<section class="ask"><p>상대방이 승인하면 그 가계부로 옮겨 가요. 혼자 쓰던 가계부는 그때 지워져요.</p><div class="pills"><button class="pill" data-act="stopWait">들어가기 취소</button></div></section>`
+  : s.invite?.req ? `<section class="ask"><p><b>${esc(s.invite.req.name)}</b>님이 들어오려고 해요.</p><div class="pills"><button class="pill on" data-act="knock">확인하기</button></div></section>`
+    : `<section class="ask"><p>아직 혼자 쓰는 가계부예요. 초대 링크를 보내면 둘이 함께 쓸 수 있어요.</p><div class="pills"><button class="pill on" data-act="invite">초대하기</button><button class="pill" data-act="moveIn">초대받은 링크 넣기</button></div></section>`);
+
 export function home(s, ui) {
-  const h = helpers(s), m = ui.month, days = new Map(), n = inboxList(s, ui).length;
+  const h = helpers(s), m = ui.month, days = new Map(), n = inboxList(ui).length;
   if (ui.search) return `<header class="top"><button data-act="find" aria-label="찾기 닫기">${icon('prev')}</button><h1>기록 찾기</h1></header><section class="find"><label class="f"><span>${m.slice(0, 4)}년 기록에서 찾기</span><input id="q" value="${esc(ui.q)}" placeholder="가게, 분류, 한 줄, 댓글" autocomplete="off"></label><div id="found">${found(s, ui)}</div></section>`;
   for (const t of c.txIn(s.tx, m).filter(mine).sort(byDate)) days.set(t.date, [...(days.get(t.date) ?? []), t]);
   const past = m === c.monthOf(ui.today) ? c.onThisDay(s.tx, ui.today) : [];
@@ -80,7 +88,7 @@ export function home(s, ui) {
   // 지난 추억은 가장 최근 기록 바로 뒤에 끼워, 가계부를 먼저 보게 한다.
   feed.splice(1, 0, ...past.map((x) => receipt(s, h, x.t, x.ago)));
   return `${top(m, '의 우리')}
-    ${ask(s, h)}${h.B ? '' : `<section class="ask"><p>아직 혼자 쓰는 가계부예요. 초대 링크를 보내면 둘이 함께 쓸 수 있어요.</p><div class="pills"><button class="pill on" data-act="invite">초대하기</button><button class="pill" data-act="moveIn">초대 코드 넣기</button></div></section>`}
+    ${ask(s, h)}${h.B ? '' : alone(s)}
     <div class="feed">${book(s, ui, h)}${n ? `<a class="todo" href="#inbox"><span>확인할 결제</span><b>${n}건</b></a>` : ''}
     <div class="pills"><button class="pill" data-act="card">${mo(m)} 결산</button><button class="pill" data-act="find">기록 찾기</button></div>
     ${days.size ? '' : empty(`${mo(m)}에 쓴 돈이 아직 없어요. 가운데 + 버튼을 눌러 적어보세요.`)}${feed.join('')}</div>`;
@@ -93,8 +101,8 @@ export function found(s, ui) {
 }
 
 export function inbox(s, ui) {
-  const h = helpers(s), list = inboxList(s, ui);
-  return `${back('확인할 결제', 'home')}<p class="sub">누구 돈인지 고르면 가계부에 들어가요. 확인하기 전에는 나만 볼 수 있어요.</p><div class="feed">${list.map((p) => {
+  const h = helpers(s), list = inboxList(ui);
+  return `${back('확인할 결제', 'home')}<p class="sub">누구 돈인지 고르면 가계부에 들어가요. 문자 내용은 저장하지 않아서, 앱을 닫으면 확인하지 않은 결제는 사라져요.</p><div class="feed">${list.map((p) => {
     const id = esc(p.ids.join(',')), b = (act, t, v = '', k = '') => `<button class="pill ${k}" data-act="${act}" data-id="${id}" data-v="${v}">${t}</button>`;
     const hit = p.cancel && cancelled(s, p), info = [p.card, p.ids.length > 1 && '두 번 온 알림을 하나로 묶었어요', !p.cancel && categorize(p.name, s.me.learned)].filter(Boolean).map(esc).join(', ');
     return `<div class="rc pay"><div class="paper"><p class="l"><b>${esc(p.name)}</b><span>${dot(p.date)} ${esc(p.time)}</span></p><p><small>${info}</small></p>
@@ -172,28 +180,22 @@ export function assets(s, ui) {
   return `${back('우리 자산', 'money')}${tabsText([['all', '둘이 합쳐'], ...h.who.map((w) => [w, h.name(w)])], f, 'owner', '누구 자산')}<div class="feed">${paper(`
     ${part(`${mo(m)}에 모은 돈`, `<p class="huge">${man(n.net)}</p><p><small>${diff ? `지난달보다 ${diff > 0 ? '+' : ''}${man(diff)}` : '지난달과 같아요'}</small></p>${list.length ? `<div class="area">${area(ms.map((x) => c.netWorth(list, x).net), ms, man)}</div>` : ''}`)}
     ${cats.length ? part('무엇으로 모았나', cats.map(([k, v]) => L(k, man(v), `${Math.round((v / n.gross) * 100)}%`)).join('')) : ''}
-    ${part('통장과 대출', list.length ? list.map((a) => [a, c.assetValue(a, m)]).sort((a, b) => b[1] - a[1]).map(([a, v]) => B('asset', a.id, esc(a.name) + lock(a), (a.cat === '대출' && v ? '-' : '') + man(v), `${a.cat}, ${esc(h.name(a.who))}`)).join('') + '<p><small>금액이 바뀐 달에만 고치면 돼요.</small></p>' : empty('통장, 주식, 보증금을 하나씩 넣어보세요.'), more1('addAsset', '추가하기'))}`)}</div>`;
+    ${part('통장과 대출', list.length ? list.map((a) => [a, c.assetValue(a, m)]).sort((a, b) => b[1] - a[1]).map(([a, v]) => B('asset', a.id, esc(a.name) + lock(a), (a.cat === '대출' && v ? '-' : '') + man(v), esc(`${a.cat}, ${h.name(a.who)}`))).join('') + '<p><small>금액이 바뀐 달에만 고치면 돼요.</small></p>' : empty('통장, 주식, 보증금을 하나씩 넣어보세요.'), more1('addAsset', '추가하기'))}`)}</div>`;
 }
 
 // ---------- 더보기 ----------
 export function more(s, ui) {
   const h = helpers(s), hidden = [...s.tx, ...s.plans, ...(married(s) ? s.assets : []), ...s.events].filter((x) => x.private).length;
   const li = (act, t, x) => `<li><button class="row" data-act="${act}"><span>${t}<small>${x}</small></span></button></li>`, a = (to, t, x) => `<li><a class="row" href="#${to}"><span>${t}<small>${x}</small></span></a></li>`;
-  return `${back('더보기', 'home')}<section><ul class="list">${li('album', '앨범 설정', `${married(s) ? '부부' : '커플'} 앨범, ${COLORS.find((x) => x[0] === (s.couple.color ?? 'white'))[1]} 바탕, 이름과 분담 비율`)}${li('photos', '배경과 달 사진', '둘이 같은 사진을 봐요')}${a('auto', '결제 자동 인식', '카드 문자나 알림이 오면 앱에 바로 넣어요')}
-      ${married(s) ? a('tax', '연말정산 카드 비교', '누구 카드로 쓰는 게 유리한지 봐요') : ''}${h.B ? '' : li('invite', '상대방 초대하기', '코드는 7일 동안 쓸 수 있어요') + li('moveIn', '초대 코드 넣기', '상대방이 먼저 만든 가계부로 들어가요')}
-      ${ui.demo ? li('reset', '예시 데이터 되돌리기', '눌러보며 바꾼 내용을 처음으로 돌려요') : li('csv', '엑셀용 파일로 내보내기', `${ui.month.slice(0, 4)}년 기록을 CSV로 받아요`) + li('signOut', '로그아웃', '이 기기에 저장된 사본도 지워요')}</ul></section>
+  return `${back('더보기', 'home')}<section><ul class="list">${li('album', '앨범 설정', `${married(s) ? '부부' : '커플'} 앨범, ${COLORS.find((x) => x[0] === (s.couple.color ?? 'white'))[1]} 바탕, 이름과 분담 비율`)}${li('photos', '배경과 달 사진', '둘이 같은 사진을 봐요')}${a('trash', '휴지통', '지운 기록과 사진을 30일 안에 되살려요')}${li('pin', '앱 잠금', ui.pinned ? '켜져 있어요. 누르면 바꾸거나 꺼요' : '앱을 열 때 비밀번호 4자리를 물어요')}${ui.demo ? '' : li('code', '복구 코드 보기', '새 휴대폰에서 기록을 열 때 필요해요')}${h.B && !ui.demo ? li('rescue', '상대방 기록 열어주기', '상대방이 복구 코드를 잃어버렸을 때 써요') : ''}
+      ${married(s) ? a('tax', '연말정산 카드 비교', '누구 카드로 쓰는 게 유리한지 봐요') : ''}${h.B ? '' : li('invite', '상대방 초대하기', '링크는 하루 동안 쓸 수 있어요') + li('moveIn', '초대받은 링크 넣기', '상대방이 먼저 만든 가계부로 들어가요')}
+      ${ui.demo ? li('reset', '예시 데이터 되돌리기', '눌러보며 바꾼 내용을 처음으로 돌려요') : li('csv', '엑셀용 파일로 내보내기', `${ui.month.slice(0, 4)}년 기록을 CSV로 받아요`) + li('signOut', '로그아웃', '이 기기에 있는 기록과 열쇠도 지워요')}</ul></section>
     <section><h2>나만 보기</h2><p>내 항목 중 ${hidden}개를 숨겼어요. 숨긴 항목은 상대방 화면과 합계에서 빠져서 두 사람이 보는 숫자가 다를 수 있어요. 공동 항목은 숨길 수 없어요.</p></section>`;
 }
 
-export function auto(s, ui) {
-  const url = ui.demo ? null : ui.url;
-  const need = `<div class="pills">${ui.demo ? '' : `<button class="pill on" data-act="newInbox">${url ? '주소 새로 만들기' : '내 주소 만들기'}</button>`}${url ? '<button class="pill on" data-act="copyUrl">주소 복사하기</button>' : ''}${url || ui.demo ? '<button class="pill" data-act="testPay">시험 결제 보내기</button>' : ''}</div>`;
-  return `${back('결제 자동 인식')}<section><p>휴대폰이 결제 문자나 알림을 이 앱으로 넘겨주면 "확인할 결제"에 쌓여요. 누구 돈인지 고르면 저장돼요. 두 사람 휴대폰에서 각각 한 번씩 설정하세요.</p></section>
-    <section><h2>설정 없이 쓰기</h2><p>결제 문자를 복사해서 + 버튼에 붙여넣으면 금액, 가게, 날짜를 읽어요. 여러 개를 한꺼번에 붙여넣어도 돼요.</p></section>
-    <section><h2>내 전용 주소</h2><p>${ui.demo ? '예시 화면에서는 주소를 만들 수 없어요. 시험 결제로 어떻게 들어오는지만 볼 수 있어요.' : url ? '이 주소를 아는 사람은 내 보관함에 결제를 넣을 수 있어요. 볼 수는 없어요. 다른 사람에게 알려주지 말고, 새어 나갔다면 새로 만드세요.' : '먼저 주소를 만들어주세요. 상대방 것과 따로 쓰는 내 주소예요.'}</p>${need}</section>
-    <div class="cols"><section><h2>아이폰</h2><ol><li>단축어 앱에서 <b>자동화 → 새 자동화 → 메시지</b>를 골라요.</li><li>메시지 내용에 <b>승인</b>을 넣고 <b>즉시 실행</b>을 골라요.</li><li><b>URL 콘텐츠 가져오기</b> 동작을 넣고 복사한 주소를 붙여요.</li><li>방식은 <b>POST</b>, 본문은 <b>JSON</b>으로 바꿔요.</li><li>본문에 사전 <b>fields</b>를 만들고, 그 안에 사전 <b>text</b>, 그 안에 텍스트 <b>stringValue</b>를 만들어요. 값에는 <b>단축어 입력</b>을 넣어요.</li><li>결제 취소도 받으려면 <b>취소</b>로 하나 더 만들어요.</li></ol><p>자동화 목록에 <b>알림</b>이 보이면 카드 앱 알림도 같은 방법으로 넣을 수 있어요. 보이지 않는 iOS에서는 문자만 돼요.</p></section>
-    <section><h2>갤럭시</h2><ol><li>Play 스토어에서 <b>MacroDroid</b>를 설치하고 알림 접근을 허용해요.</li><li>트리거는 <b>알림 수신</b>, 앱은 카드 앱이나 문자 앱, 내용에는 <b>승인</b>이나 <b>결제</b>를 넣어요.</li><li>동작은 <b>HTTP 요청</b>, 방식은 <b>POST</b>, 주소는 복사한 주소를 넣어요.</li><li>콘텐츠 종류는 <b>application/json</b>, 본문은 아래처럼 넣고 가운데 글자를 MacroDroid의 알림 내용 변수로 바꿔요.</li></ol><pre>{"fields":{"text":{"stringValue":"알림 내용"}}}</pre></section></div>
-    <section><p><small>카드사와 "승인"처럼 걸러서 보내세요. 인증번호 문자가 섞여 들어오면 앱이 바로 지워요.</small></p></section>`;
+export function trash(s, ui) {
+  const h = helpers(s), KIND = { plans: '예산·고정비', assets: '자산', events: '일정' }, list = s.trash.filter((x) => x.type !== 'restored').sort((a, b) => b.gone - a.gone);
+  return `${back('휴지통')}<p class="sub">지운 기록과 사진은 30일 동안 여기 있어요. 함께 보는 기록은 둘 중 누구나 되살릴 수 있어요.</p><section>${list.length ? `<ul class="list">${list.map((x) => `<li class="row">${x.photo ? photo(s, x.photo, '', 'thumb') : ''}<span>${esc(x.name ?? x.title)}${lock(x)}<small>${x.amount ? `${won(x.amount)}, ` : ''}${x.date ? `${day(x.date)}, ` : ''}${KIND[x.col] ? `${KIND[x.col]}, ` : ''}${Math.max(1, Math.ceil((x.gone + 30 * 864e5 - Date.now()) / 864e5))}일 남음</small></span><button class="link" data-act="restore" data-id="${esc(x.id)}" aria-label="${esc(x.name ?? x.title)} 되살리기">되살리기</button></li>`).join('')}</ul>` : empty('지운 기록이 없어요.')}</section>`;
 }
 
 export const taxInput = (s, ui, w) => ({ salary: 0, credit: 0, debit: 0, transit: 0, ...s.me.tax?.[ui.taxYear]?.[w] });
@@ -237,9 +239,16 @@ export const dock = (s, cur, n) => {
 const sample = `<div class="rc" aria-hidden="true"><img src="${D.pasta}" alt=""><span class="paper"><span class="l"><b>저녁 파스타</b><span>12.27</span></span><span class="note">비 피하려고 들어갔는데 인생 파스타</span><span class="l sum"><span>둘이서</span><b>46,000원</b></span></span></div>`;
 export const intro = (ui) => `<div class="intro">${sample}<div><h1>둘이 쓰는 가계부,<br>한 달이 지나면 추억 앨범</h1><p>예산과 정산을 함께 챙기고, 기억하고 싶은 지출에는 사진과 한 줄을 붙여요.</p></div>${ui.real ? '<button class="btn" data-act="signIn">구글로 시작하기</button>' : ''}<button class="btn ${ui.real ? 'sub' : ''}" data-act="demo">예시로 둘러보기</button></div>`;
 export const wait = (t, retry) => `<div class="intro"><p>${t}</p>${retry ? '<button class="btn" data-act="reload">다시 시도</button>' : ''}</div>`;
+export const codeBox = (r) => `<p class="codebox">${showCode(r)}</p><button type="button" class="btn sub" data-act="copyCode">코드 복사하기</button>`;
+// 처음 한 번은 복구 코드를 저장했는지 확인하고 넘어간다.
+export const recovery = (s) => `<div class="intro"><div><h1>복구 코드를<br>꼭 저장해주세요</h1><p>기록은 이 휴대폰에서 잠근 뒤 저장돼요. 새 휴대폰에서 열려면 이 코드가 필요해요.</p></div>${codeBox(s.recovery)}<p><b>잃어버리면 우리가 찾아드릴 수 없어요.</b> 메모장이나 비밀번호 앱에 보관해주세요.</p><form data-form="saved"><label class="check"><input type="checkbox" name="ok"><span>안전한 곳에 저장했어요</span></label><button class="btn">시작하기</button></form></div>`;
+export const locked = (ui) => `<div class="intro"><div><h1>새 휴대폰에서<br>기록 열기</h1><p>가입할 때 저장한 복구 코드를 넣어주세요.</p></div><form data-form="unlock"><label class="f"><span>복구 코드</span><input name="code" id="code" maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false"></label><button class="btn">기록 열기</button></form>
+  <div class="ask"><b>코드를 잃어버렸나요?</b><p>상대방에게 앱의 <b>더보기 → 상대방 기록 열어주기</b>에서 링크를 보내달라고 하세요. 함께 쓴 기록은 다시 열 수 있어요. 나만 보기 기록은 복구 코드가 있어야 열려요.</p><form data-form="rescue"><label class="f"><span>상대방이 보낸 링크</span><input name="link" id="rescue-link" value="${esc(ui.rescue)}" autocomplete="off"></label><button class="btn sub">링크로 열기</button></form></div><button class="link" data-act="signOut">다른 계정으로 로그인</button></div>`;
+export const waiting = (s) => `<div class="intro"><div><h1>상대방의 확인을<br>기다리고 있어요</h1><p>상대방이 앱에서 승인하면 바로 들어가요. 앱을 닫아도 괜찮아요. 승인한 뒤 다시 열면 이어서 들어가요.</p></div><button class="btn sub" data-act="stopWait">들어가기 취소</button></div>`;
+export const pad = (title, n, msg) => `<div class="intro lockpad"><h1 id="padt">${title}</h1><p role="status">${msg || `<span class="hide">${n}자리 넣음</span>`}</p><div class="dots" aria-hidden="true">${[0, 1, 2, 3].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div><div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((x) => `<button type="button" data-act="digit" data-v="${x}">${x}</button>`).join('')}<span></span><button type="button" data-act="digit" data-v="0">0</button><button type="button" data-act="digit" data-v="x">지움</button></div>`;
 const nick = '<label class="f"><span>내 이름이나 애칭</span><input name="name" id="join-name" maxlength="12" required autocomplete="off"></label>';
-// 처음 쓰는 사람은 앨범을 고르고, 초대받은 사람은 코드만 넣는다.
-export const start = (ui) => (ui.joining ? `<div class="intro"><h1>상대방 가계부에<br>들어가기</h1><form data-form="join">${nick}<label class="f"><span>받은 초대 코드</span><input name="code" id="join-code" maxlength="12" value="${esc(ui.code)}" autocapitalize="characters" autocomplete="off"></label><button class="btn">들어가기</button></form><button class="link" data-act="joining">새로 만들기</button></div>`
+// 처음 쓰는 사람은 앨범을 고르고, 초대받은 사람은 링크만 넣는다.
+export const start = (ui) => (ui.joining ? `<div class="intro"><h1>상대방 가계부에<br>들어가기</h1><form data-form="join">${nick}<label class="f"><span>받은 초대 링크</span><input name="link" id="join-link" value="${esc(ui.code)}" autocomplete="off"></label><p><small>상대방이 내 이메일을 보고 승인하면 들어가요.</small></p><button class="btn">들어가기 신청</button></form><button class="link" data-act="joining">새로 만들기</button></div>`
   : `<div class="intro"><div><h1>어떤 앨범을<br>만들까요?</h1><p>나중에 바꿀 수 있어요.</p></div><form data-form="${ui.demo ? 'demo' : 'join'}"><fieldset class="books"><legend class="hide">앨범 종류</legend>
     ${[['couple', D.movie, '예산, 정산과 데이트의 추억을 함께 담아요.'], ['married', D.cover, '여기에 자산, 대출, 연말정산까지 함께 봐요.']].map(([k, img, x], i) => `<label class="book"><input type="radio" name="type" value="${k}" ${i ? '' : 'checked'}><span><img src="${img}" alt=""><strong>${TYPES[i][1]}</strong><small>${x}</small></span></label>`).join('')}</fieldset>
-    ${ui.demo ? '' : nick}<button class="btn" id="make">커플 앨범 만들기</button></form>${ui.demo ? '' : '<button class="link" data-act="joining">초대 코드를 받았어요</button><button class="link" data-act="signOut">다른 계정으로 로그인</button>'}</div>`);
+    ${ui.demo ? '' : nick}<button class="btn" id="make">커플 앨범 만들기</button></form>${ui.demo ? '' : '<button class="link" data-act="joining">초대 링크를 받았어요</button><button class="link" data-act="signOut">다른 계정으로 로그인</button>'}</div>`);
