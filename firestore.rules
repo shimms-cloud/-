@@ -26,6 +26,7 @@ service cloud.firestore {
     // 한 계정은 가계부 하나에만 속한다. 혼자 쓰던 가계부에서 옮기면 old에 적어두고, 다 지운 뒤에 뗀다.
     match /users/{user} {
       allow read: if request.auth != null && uid() == user;
+      allow delete: if request.auth != null && uid() == user && resource.data.get('coupleId', null) == null && resource.data.get('old', null) == null;
       allow create: if request.auth != null && uid() == user && settled(request.resource.data, null, null);
       allow update: if request.auth != null && uid() == user
         && settled(request.resource.data, resource.data.get('coupleId', null), resource.data.get('old', null));
@@ -34,7 +35,10 @@ service cloud.firestore {
         let left = d.get('old', null);
         return (now == was && (left == old || (left == null && !existsAfter(couplePath(old)))))
           || (now != null && uid() in getAfter(couplePath(now)).data.members && old == null
-            && (was == null ? left == null : (left == was && getAfter(couplePath(was)).data.members == [uid()])));
+            && (was == null ? left == null : (left == was && getAfter(couplePath(was)).data.members == [uid()])))
+          // 떠났다고 적었거나 가계부가 이미 지워졌으면 소속을 뗀다.
+          || (now == null && was != null && left == null && old == null
+            && (!existsAfter(couplePath(was)) || uid() in getAfter(couplePath(was)).data.get('left', [])));
       }
     }
 
@@ -55,7 +59,8 @@ service cloud.firestore {
     }
 
     match /couples/{id} {
-      allow get: if request.auth != null && uid() in resource.data.members;
+      // 이미 지워진 가계부인지 확인할 수 있어야 소속을 뗀다.
+      allow get: if request.auth != null && (resource == null || uid() in resource.data.members);
 
       allow create: if request.auth != null
         && request.resource.data.members == [uid()]
@@ -70,15 +75,37 @@ service cloud.firestore {
         && getAfter(/databases/$(db)/documents/app/count).data.last == id;
 
       // 혼자 쓰던 가계부는 다른 가계부로 옮긴 뒤에 지운다.
-      allow delete: if request.auth != null && resource.data.members == [uid()] && myCouple() != id
+      // 헤어진 가계부는 30일이 지나거나 둘 다 떠나면 지운다.
+      allow delete: if request.auth != null && uid() in resource.data.members && (resource.data.members == [uid()] || finished(resource.data)) && myCouple() != id
         && getAfter(/databases/$(db)/documents/app/count).data.last == id;
 
       // 잠긴 값. 내용은 볼 수 없으니 크기만 본다.
       function small(b) { return b is bytes && b.size() <= 8000; }
       function nameOk(n) { return n is string && n.size() > 0 && n.size() <= 40; }
 
+      function finished(c) {
+        return c.get('left', []).size() == c.members.size() || (c.get('ended', null) != null && c.ended < request.time - duration.value(30, 'd'));
+      }
+      function book() { return get(couplePath(id)).data; }
+      function over() { return finished(book()); }
+      // 연결을 끊은 뒤에는 보기만 된다.
+      function live() { return member(id) && !('ended' in book()); }
+
+      // 연결 끊기: 혼자 정할 수 있고, 되돌리기는 한 명이 청하고 다른 한 명이 받아야 한다.
+      function mineToEnd() { return request.auth != null && uid() in resource.data.members && resource.data.members.size() == 2; }
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      allow update: if mineToEnd() && !('ended' in resource.data) && changed().hasOnly(['ended', 'endedBy', 'left'])
+        && request.resource.data.ended == request.time && request.resource.data.endedBy == uid()
+        && request.resource.data.get('left', [uid()]) == [uid()];
+      allow update: if mineToEnd() && 'ended' in resource.data && changed().hasOnly(['left'])
+        && !(uid() in resource.data.get('left', [])) && request.resource.data.left == resource.data.get('left', []).concat([uid()]);
+      allow update: if mineToEnd() && 'ended' in resource.data && !('left' in resource.data) && !finished(resource.data)
+        && ((changed().hasOnly(['back']) && request.resource.data.get('back', uid()) == uid())
+          || (changed().hasOnly(['ended', 'endedBy', 'back']) && resource.data.get('back', uid()) != uid()
+            && !request.resource.data.keys().hasAny(['ended', 'endedBy', 'back'])));
+
       // 이름과 분담 비율 수정
-      allow update: if request.auth != null && uid() in resource.data.members
+      allow update: if request.auth != null && uid() in resource.data.members && !('ended' in resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'ratio', 'limits', 'read', 'type', 'color', 'want', 'invite'])
         && request.resource.data.get('read', {}) is map
         && request.resource.data.names is map && request.resource.data.names.keys().hasOnly(resource.data.members)
@@ -115,15 +142,16 @@ service cloud.firestore {
       }
 
       match /closes/{month} {
-        allow read, delete: if member(id);
-        allow create, update: if member(id) && request.resource.data.keys().hasOnly(['enc']) && small(request.resource.data.enc);
+        allow read: if member(id);
+        allow delete: if live() || (member(id) && over());
+        allow create, update: if live() && request.resource.data.keys().hasOnly(['enc']) && small(request.resource.data.enc);
       }
 
       match /chat/{msg} {
         allow read: if member(id);
-        allow create: if member(id) && request.resource.data.keys().hasOnly(['by', 'at', 'enc'])
+        allow create: if live() && request.resource.data.keys().hasOnly(['by', 'at', 'enc'])
           && request.resource.data.by == uid() && request.resource.data.at is number && small(request.resource.data.enc);
-        allow delete: if member(id) && (resource.data.by == uid() || alone());
+        allow delete: if member(id) && ((resource.data.by == uid() && live()) || alone() || over());
       }
 
       function alone() { return get(couplePath(id)).data.members.size() == 1; }
@@ -140,10 +168,10 @@ service cloud.firestore {
       match /photos/{photo} {
         function fits(d) { return d.keys().hasOnly(['data', 'private', 'by', 'who', 'gone']) && d.data is bytes && d.data.size() <= 500000 && owned(d) && signed() && binned(); }
         allow get: if member(id) && (resource == null || seen(resource.data));
-        allow list: if member(id) && seen(resource.data);
-        allow delete: if member(id) && seen(resource.data) && (resource.data.by == uid() || expired() || alone());
-        allow create: if member(id) && fits(request.resource.data);
-        allow update: if member(id) && seen(resource.data) && fits(request.resource.data);
+        allow list: if member(id) && (seen(resource.data) || over());
+        allow delete: if member(id) && (over() || (seen(resource.data) && ((resource.data.by == uid() && (resource.data.private || live())) || (expired() && live()) || alone())));
+        allow create: if live() && fits(request.resource.data);
+        allow update: if live() && seen(resource.data) && fits(request.resource.data);
       }
 
       match /{kind}/{item} {
@@ -156,11 +184,12 @@ service cloud.firestore {
         function talkOk(old, d) {
           return d.get('talk', {}).diff(old).affectedKeys().hasOnly([uid()]) && (!(uid() in d.get('talk', {})) || small(d.talk[uid()]));
         }
-        allow read: if known() && member(id) && seen(resource.data);
+        // 다 지울 때는 상대방이 숨긴 것도 목록에 나와야 지울 수 있다. 내용은 그 사람 열쇠로 잠겨 있다.
+        allow read: if known() && member(id) && (seen(resource.data) || over());
         // 30일이 지나야 완전히 지울 수 있다. 숨긴 내 것과 혼자 쓰던 가계부는 바로 지울 수 있다.
-        allow delete: if known() && member(id) && seen(resource.data) && (resource.data.private || expired() || alone());
-        allow create: if known() && member(id) && valid(request.resource.data) && talkOk({}, request.resource.data);
-        allow update: if known() && member(id) && seen(resource.data) && valid(request.resource.data) && talkOk(resource.data.get('talk', {}), request.resource.data);
+        allow delete: if known() && member(id) && (over() || (seen(resource.data) && (resource.data.private || (expired() && live()) || alone())));
+        allow create: if known() && live() && valid(request.resource.data) && talkOk({}, request.resource.data);
+        allow update: if known() && live() && seen(resource.data) && valid(request.resource.data) && talkOk(resource.data.get('talk', {}), request.resource.data);
       }
     }
   }

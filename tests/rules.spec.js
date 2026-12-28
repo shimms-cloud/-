@@ -195,3 +195,42 @@ test('사진: 없는 사진도 물어볼 수 있고, 숨긴 기록의 사진은 
   await ok(updateDoc(at('a'), { private: true, by: 'a', who: 'a' })); await no(getDoc(at('b'))); await no(deleteDoc(at('b'))); await ok(getDoc(at('a'))); await ok(deleteDoc(at('a')));
 });
 test('모르는 컬렉션에는 못 쓴다', () => no(setDoc(doc(as('a'), 'couples/c/etc/1'), T())));
+// ---------- 연결 끊기와 탈퇴 ----------
+const C = (u) => doc(as(u), 'couples/c');
+const end = (u, o = {}) => updateDoc(C(u), { ended: serverTimestamp(), endedBy: u, ...o });
+const go = (u) => setDoc(doc(as(u), 'users', u), { coupleId: deleteField() }, { merge: true });
+const erase = (u, id = 'c') => { const db = as(u), b = writeBatch(db); b.delete(doc(db, 'couples', id)); b.set(doc(db, 'app/count'), { n: increment(-1), last: id }, { merge: true }); b.set(doc(db, 'users', u), { coupleId: deleteField() }, { merge: true }); return b.commit(); };
+test('연결을 끊으면 둘 다 보기만 되고, 남이 끊거나 시각을 속일 수 없다', async () => {
+  await ok(setDoc(doc(as('a'), 'couples/c/tx/1'), T())); await ok(setDoc(doc(as('b'), 'couples/c/tx/h'), T({ by: 'b', who: 'b', private: true })));
+  await no(end('x')); await no(end('a', { ended: later(-31) })); await no(end('a', { endedBy: 'b' })); await no(end('a', { left: ['b'] })); await no(end('a', { ratio: 10 }));
+  await ok(end('a')); await no(end('b'));
+  for (const u of ['a', 'b']) {
+    await ok(getDoc(doc(as(u), 'couples/c/tx/1'))); await no(setDoc(doc(as(u), 'couples/c/tx/2'), T({ by: u, who: u }))); await no(updateDoc(doc(as(u), 'couples/c/tx/1'), { gone: serverTimestamp() })); await no(updateDoc(doc(as(u), 'couples/c/tx/1'), { [`talk.${u}`]: E() }));
+    await no(setDoc(doc(as(u), 'couples/c/chat/1'), { by: u, at: 1, enc: E() })); await no(setDoc(doc(as(u), 'couples/c/closes/2026-12'), { enc: E() })); await no(setDoc(doc(as(u), 'couples/c/photos/1'), { data: E(), private: false, by: u, who: 'joint' }));
+    await no(updateDoc(C(u), { ratio: 10 })); await no(deleteDoc(doc(as(u), 'couples/c/tx/1'))); await no(erase(u)); await no(go(u));
+  }
+  await no(getDoc(doc(as('a'), 'couples/c/tx/h')));
+});
+test('되돌리기는 한 명이 청하고 다른 한 명이 받아야 한다', async () => {
+  const undo = (u) => updateDoc(C(u), { ended: deleteField(), endedBy: deleteField(), back: deleteField() });
+  await end('a'); await no(undo('a')); await no(undo('b')); await no(updateDoc(C('a'), { back: 'b' })); await ok(updateDoc(C('a'), { back: 'a' })); await no(undo('a'));
+  await ok(undo('b')); await ok(setDoc(doc(as('a'), 'couples/c/tx/1'), T()));
+  await end('b'); await ok(updateDoc(C('b'), { back: 'b' })); await ok(updateDoc(C('b'), { left: ['b'] })); await no(undo('a'));
+});
+test('떠난 사람은 새로 시작할 수 있고, 둘 다 떠나야 바로 지운다', async () => {
+  await ok(setDoc(doc(as('a'), 'couples/c/tx/1'), T())); await ok(setDoc(doc(as('a'), 'couples/c/tx/h'), T({ private: true }))); await ok(setDoc(doc(as('b'), 'couples/c/tx/k'), T({ by: 'b', who: 'b', private: true })));
+  await no(deleteDoc(doc(as('a'), 'users/a'))); await ok(end('a', { left: ['a'] }));
+  await ok(deleteDoc(doc(as('a'), 'couples/c/tx/h'))); await no(deleteDoc(doc(as('a'), 'couples/c/tx/1'))); await no(erase('a'));
+  await ok(go('a')); await ok(found('a', 'z')); assert.equal(await count(), 2);
+  await no(updateDoc(C('b'), { left: ['b'] })); await no(erase('b')); await ok(updateDoc(C('b'), { left: ['a', 'b'] }));
+  const all = (u, k) => getDocs(query(collection(as(u), 'couples/c', k), where('private', '==', true)));
+  await ok(all('b', 'tx')); await no(all('x', 'tx')); await ok(deleteDoc(doc(as('b'), 'couples/c/tx/1'))); await ok(erase('b')); assert.equal(await count(), 1);
+  await ok(deleteDoc(doc(as('b'), 'users/b'))); await no(deleteDoc(doc(as('b'), 'users/a')));
+});
+test('30일이 지나면 남은 사람이 숨긴 기록까지 지우고, 상대방도 소속을 뗄 수 있다', async () => {
+  await ok(setDoc(doc(as('a'), 'couples/c/tx/h'), T({ private: true }))); await ok(setDoc(doc(as('a'), 'couples/c/chat/1'), { by: 'a', at: 1, enc: E() })); await end('a');
+  const all = () => getDocs(query(collection(as('b'), 'couples/c/tx'), where('private', '==', true)));
+  await raw((d) => updateDoc(doc(d, 'couples/c'), { ended: later(-29) })); await no(all()); await no(erase('b'));
+  await raw((d) => updateDoc(doc(d, 'couples/c'), { ended: later(-31) })); await ok(all()); await no(updateDoc(C('b'), { back: 'b' }));
+  await ok(deleteDoc(doc(as('b'), 'couples/c/tx/h'))); await ok(deleteDoc(doc(as('b'), 'couples/c/chat/1'))); await ok(erase('b')); await ok(getDoc(C('a'))); await ok(go('a'));
+});

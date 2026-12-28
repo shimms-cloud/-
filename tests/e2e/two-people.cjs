@@ -1,12 +1,12 @@
 // 두 사람이 실제로 쓰는 순서대로 눌러본다. 실행 방법은 README의 테스트 항목에 있다.
-const { chromium } = require('playwright'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path');
+const { chromium } = require('playwright'), assert = require('node:assert'), fs = require('node:fs'), path = require('node:path'), { execFileSync } = require('node:child_process');
 const U = 'http://localhost:5055/', PIC = path.join(__dirname, '../../public/icon-512.png'), DB = 'http://127.0.0.1:8080';
 const adm = (p, o = {}) => fetch(`${DB}/v1/projects/demo-two-pockets/databases/(default)/documents${p}`, { ...o, headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' } }).then((r) => r.json());
 const text = (p) => p.innerText('#view'), go = (p, h) => p.evaluate((x) => { location.hash = x; }, h);
 const has = (p, t) => p.waitForFunction((x) => document.querySelector('#view').innerText.includes(x), t).catch(async () => { throw Error(`없음: ${t} / ${(await text(p)).slice(0, 300)}`); });
 const gone = (p, t) => p.waitForFunction((x) => !document.querySelector('#view').innerText.includes(x), t);
 const day = async (p, t) => { await go(p, 'cal'); await has(p, t); }; // 홈에서는 작은 지출이 한 줄로 접힌다
-const PART = process.argv[2]; // main, merge. 둘을 동시에 돌릴 수 있다
+const PART = process.argv[2]; // main, merge, part는 동시에 돌릴 수 있다. full은 자리를 다 채우므로 마지막에 혼자 돌린다
 const say = (t) => console.log('ok', t);
 
 (async () => {
@@ -30,7 +30,7 @@ const say = (t) => console.log('ok', t);
     await p.waitForSelector('text=복구 코드를'); const r = await p.innerText('.codebox');
     await p.click('text=시작하기'); await p.waitForSelector('#err'); await p.check('[name=ok]'); await p.click('text=시작하기'); await p.waitForSelector('#tabs:not([hidden])'); return r;
   };
-  const make = async (id, n) => { const p = await open(id); await p.fill('#join-name', n); await p.click('#make'); const code = await saveCode(p); await has(p, '아직 혼자'); return [p, code]; };
+  const make = async (id, n) => { const p = await open(id); await p.fill('#join-name', n); await p.click('#make'); await p.waitForSelector('#err'); await p.check('[name=age]'); await p.click('#make'); const code = await saveCode(p); await has(p, '아직 혼자'); return [p, code]; };
   const book = (p) => p.evaluate(() => Object.keys(JSON.parse(localStorage[Object.keys(localStorage).find((k) => k.startsWith('vault'))]).c)[0]);
   const shut = (p) => p.click('#sheet >> text=닫기');
   const link = async (p) => { await go(p, 'home'); await p.click('text=초대하기'); await p.click('text=초대 링크 보내기'); const l = await p.evaluate(() => navigator.clipboard.readText()); await shut(p); return l; };
@@ -50,14 +50,47 @@ const say = (t) => console.log('ok', t);
     await Q.goto('about:blank'); await Q.goto(U + `#${l3.split('#')[1]}`); await Q.waitForSelector('#sheet [name=link]'); await Q.click('#sheet .btn'); await Q.waitForSelector('#err'); await Q.check('[name=sure]'); await Q.click('#sheet .btn'); await has(Q, '상대방이 승인하면');
     await P.click('#sheet >> text=맞아요'); await has(Q, '피의커피'); assert(!/큐의빵|큐비밀/.test(await text(Q))); let left; for (let i = 0; i < 40; i++) { left = await adm(`/couples/${qid}`); if (left.error) break; await new Promise((x) => setTimeout(x, 200)); }
     assert(left.error); for (const k of ['tx', 'photos']) assert(!(await adm(`/couples/${qid}/${k}`)).documents, k); await add(Q, '같이먹은떡', 7000); await has(P, '12,000원'); say('합치기, 옛 가계부 삭제');
-    await adm('/app/count?updateMask.fieldPaths=n', { method: 'PATCH', body: JSON.stringify({ fields: { n: { integerValue: '50' } } }) });
-    const Z = await open('userz'); await Z.fill('#join-name', '지'); await Z.click('#make'); await Z.waitForSelector('#toast:has-text("자리가 모두")'); assert(await Z.isVisible('#join-name')); say('가득 찼을 때 안내');
-
     // 앱 잠금
     const type = (p, t) => t.split('').reduce((q, x) => q.then(() => p.click(`#lock [data-v="${x}"]`)).then(() => p.waitForTimeout(40)), Promise.resolve());
     await go(P, 'more'); await P.click('text=앱 잠금'); await type(P, '1234'); await type(P, '1235'); await P.waitForSelector('#lock >> text=달라요'); await type(P, '1234'); await type(P, '1234'); await P.waitForSelector('#lock:not([open])', { state: 'attached' });
     await P.reload(); await P.waitForSelector('#lock[open]'); await shot(P, 'lock'); await P.keyboard.press('Escape'); await P.keyboard.press('Escape'); await P.waitForTimeout(100); assert(await P.isVisible('#lock') && !await P.isVisible('#view')); await type(P, '9999'); await P.waitForSelector('#lock >> text=비밀번호가 달라요'); await type(P, '1234'); await P.waitForSelector('#lock:not([open])', { state: 'attached' }); await day(P, '피의커피'); say('앱 잠금');
   };
+  const part = async () => {
+    const pair = async (x, y) => {
+      const [X, codeX] = await make(x, '하나'), l = await link(X), Y = await open(y, `#${l.split('#')[1]}`); await Y.fill('#join-name', '두리'); await Y.check('[name=age]'); await Y.click('text=들어가기 신청');
+      await X.click('#sheet >> text=맞아요'); await saveCode(Y); await gone(X, '아직 혼자'); return [X, Y, codeX];
+    };
+    const sure = async (p, t) => { await p.click(`#sheet .btn:text("${t}")`); await p.waitForSelector('#err'); await p.check('[name=sure]'); await p.click(`#sheet .btn:text("${t}")`); };
+    const [E, F, codeE] = await pair('usere', 'userf'), id = await book(E);
+    await add(E, '붕어빵', 8000, { pic: true }); await add(E, '하나비밀', 7000, { hide: true }); await add(F, '두리비밀', 6000, { hide: true }); await F.waitForSelector('.rc:has-text("붕어빵") img');
+    await go(E, 'chat'); await E.fill('#msg', '잘 지내'); await E.press('#msg', 'Enter'); await E.waitForSelector('#msgs >> text=잘 지내');
+    // 내려받은 파일을 다른 프로그램으로 풀어본다
+    const zipOf = async (p) => { const [d] = await Promise.all([p.waitForEvent('download'), p.click('[data-act=archive]')]); return JSON.parse(execFileSync('python3', ['-c', 'import sys,zipfile,json;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(json.dumps({n:(z.read(n).decode("utf-8-sig") if n.endswith("csv") else z.read(n)[:3].hex()) for n in z.namelist()}))', await d.path()]).toString()); };
+    await go(E, 'more'); const got = await zipOf(E), n = Object.keys(got).find((x) => x.startsWith('사진/')); assert(/붕어빵/.test(got['기록.csv']) && /하나비밀/.test(got['기록.csv']) && !/두리비밀/.test(got['기록.csv']) && /잘 지내/.test(got['채팅.csv']) && got[n] === 'ffd8ff' && got['기록.csv'].includes(n.slice(3)), '내려받은 파일'); say('기록, 채팅, 사진 내려받기');
+    // 끊기, 보기만, 되돌리기
+    await E.click('text=연결 끊기'); await sure(E, '연결 끊기'); await has(E, '연결을 끊었어요.'); await go(F, 'home'); await has(F, '하나님이 연결을 끊었어요'); await has(F, '30일 뒤에'); await shot(F, 'ended');
+    await F.click('[aria-label="쓴 돈 적기"]'); await F.waitForSelector('#toast:has-text("보기와 내려받기만")'); assert(!await F.isVisible('#sheet')); await F.click('.rc:has-text("붕어빵")'); await F.fill('[name=amount]', '1'); await F.click('text=저장하기'); await F.waitForSelector('#toast:has-text("보기와 내려받기만")'); await shut(F); await has(F, '8,000원');
+    await go(F, 'chat'); await F.waitForSelector('text=지난 대화만'); assert(!await F.isVisible('#msg')); await go(F, 'home');
+    await F.click('text=되돌리자고 하기'); await has(F, '되돌리자고 했어요'); await E.click('text=받아주기'); await gone(F, '연결을 끊었어요'); await add(F, '화해떡볶이', 9000); await has(E, '24,000원'); say('연결 끊기, 보기만, 둘이 되돌리기');
+    // 탈퇴: 숨긴 것은 바로, 함께 쓴 것은 상대방에게 남는다
+    await go(E, 'more'); await E.click('text=탈퇴하기'); await sure(E, '탈퇴하기'); await E.waitForSelector('text=구글로 시작하기', { timeout: 15000 }); await has(F, '떠나서 되돌릴 수 없어요'); await has(F, '붕어빵');
+    const hidden = (await adm(`/couples/${id}/tx`)).documents.filter((d) => d.fields.private.booleanValue); assert.equal(hidden.length, 1); assert.equal((await adm('/users')).documents.filter((d) => JSON.stringify(d).includes(id)).length, 1); await day(F, '두리비밀');
+    await E.click('text=구글로 시작하기'); await E.waitForSelector('#make'); assert.equal(await E.evaluate(() => Object.keys(localStorage).filter((k) => /vault|join/.test(k)).length), 0); say('탈퇴');
+    // 남은 사람도 떠나면 바로 모두 지워지고 새로 시작한다
+    const before = Number((await adm('/app/count')).fields.n.integerValue); await go(F, 'home'); await F.click('text=새로 시작하기'); await sure(F, '새로 시작하기'); await F.waitForSelector('#make', { timeout: 15000 });
+    assert((await adm(`/couples/${id}`)).error); for (const k of ['tx', 'photos', 'chat']) assert(!(await adm(`/couples/${id}/${k}`)).documents, k); assert.equal(Number((await adm('/app/count')).fields.n.integerValue), before - 1);
+    await F.fill('#join-name', '두리'); await F.check('[name=age]'); await F.click('#make'); await has(F, '아직 혼자'); await add(F, '새출발', 3000); say('둘 다 떠나면 지우고 새로 시작');
+    // 30일이 지나면 앱을 열 때 지운다
+    const [G, K] = await pair('userg', 'userk'), id2 = await book(G); await add(G, '옛날커피', 5000); await add(G, '숨긴선물', 4000, { hide: true }); await G.evaluate(() => { location.hash = 'more'; }); await G.click('text=연결 끊기'); await sure(G, '연결 끊기'); await has(K, '연결을 끊었어요'); await G.goto('about:blank');
+    await adm(`/couples/${id2}?updateMask.fieldPaths=ended`, { method: 'PATCH', body: JSON.stringify({ fields: { ended: { timestampValue: new Date(Date.now() - 31 * 864e5).toISOString() } } }) });
+    await K.waitForSelector('#make', { timeout: 15000 }); assert((await adm(`/couples/${id2}`)).error); assert(!(await adm(`/couples/${id2}/tx`)).documents); await G.goto(U); await G.waitForSelector('#make', { timeout: 15000 }); say('30일이 지나면 모두 지움');
+  };
+  const full = async () => {
+    await adm('/app/count?updateMask.fieldPaths=n', { method: 'PATCH', body: JSON.stringify({ fields: { n: { integerValue: '50' } } }) });
+    const Z = await open('userz'); await Z.fill('#join-name', '지'); await Z.check('[name=age]'); await Z.click('#make'); await Z.waitForSelector('#toast:has-text("자리가 모두")'); assert(await Z.isVisible('#join-name')); say('가득 찼을 때 안내');
+  };
+  if (PART === 'full') { await full(); return b.close(); }
+  if (PART === 'part') { await part(); return b.close(); }
   if (PART === 'merge') { await merge(); return b.close(); }
   const [A, codeA] = await make('usera', '민'); await add(A, '저녁', 30000); await add(A, '비밀선물', 77000, { hide: true }); await add(A, '붕어빵', 8000, { pic: true });
   say('가입, 복구 코드 확인, 기록');
@@ -65,10 +98,10 @@ const say = (t) => console.log('ok', t);
   // 초대 취소, 신청, 거절, 승인
   const l0 = await link(A); await A.click('text=초대하기'); await A.click('text=링크 취소하기'); await A.waitForSelector('#toast:has-text("취소했어요")');
   const B = await open('userb', `#${l0.split('#')[1]}`); await B.waitForSelector('#join-link'); assert(!B.url().includes('join-'), '주소창에 열쇠가 남음');
-  await B.fill('#join-name', '지'); await B.click('text=들어가기 신청'); await B.waitForSelector('#toast:has-text("취소됐거나")');
-  const l1 = await link(A); await B.fill('#join-link', l1); await B.click('text=들어가기 신청'); await has(B, '기다리고 있어요'); await shot(B, 'waiting');
+  await B.fill('#join-name', '지'); await B.check('[name=age]'); await B.click('text=들어가기 신청'); await B.waitForSelector('#toast:has-text("취소됐거나")');
+  const l1 = await link(A); await B.fill('#join-link', l1); await B.check('[name=age]'); await B.click('text=들어가기 신청'); await has(B, '기다리고 있어요'); await shot(B, 'waiting');
   await A.waitForSelector('#sheet:has-text("userb@example.com")'); await shot(A, 'approve'); await A.click('text=거절하기'); await B.waitForSelector('#toast:has-text("거절했거나")');
-  const l2 = await link(A); await B.waitForSelector('#join-name'); if (!await B.isVisible('#join-link')) await B.click('text=초대 링크를 받았어요'); await B.fill('#join-name', '지'); await B.fill('#join-link', l2); await B.click('text=들어가기 신청');
+  const l2 = await link(A); await B.waitForSelector('#join-name'); if (!await B.isVisible('#join-link')) await B.click('text=초대 링크를 받았어요'); await B.fill('#join-name', '지'); await B.fill('#join-link', l2); await B.check('[name=age]'); await B.click('text=들어가기 신청');
   await A.click('#sheet >> text=맞아요'); const codeB = await saveCode(B); await has(B, '38,000원'); assert(!/선물|77,000/.test(await text(B))); await gone(A, '아직 혼자');
   await B.waitForSelector('.rc:has-text("붕어빵") img'); say('초대 취소, 거절, 승인, 숨긴 기록은 안 보임');
 

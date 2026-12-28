@@ -5,6 +5,7 @@ import { parse, categorize, learnKey, CATS } from './parse.js';
 import { looksPay, splitPays, parsePay, group } from './pay.js';
 import { demoStore } from './store-demo.js';
 import { readInvite, readRescue } from './vault.js';
+import { zip } from './zip.js';
 
 const $ = (q, el = document) => el.querySelector(q);
 const view = $('#view'), sheet = $('#sheet'), nav = $('#tabs');
@@ -53,7 +54,7 @@ function liveChat(first) {
   if (!first) { box.innerHTML = v.msgs(s); $('#chatbg').innerHTML = v.chatBg(s); refreshSlots(); wantPhotos(); }
   if (low) scrollTo(0, document.documentElement.scrollHeight);
   const last = s.chat.filter((x) => x.by !== s.uid).at(-1)?.at ?? 0;
-  if (!document.hidden && last > (s.couple.read?.[s.uid] ?? 0)) setTimeout(() => store.setCouple({ [`read.${s.uid}`]: last }));
+  if (!document.hidden && !s.couple.ended && last > (s.couple.read?.[s.uid] ?? 0)) setTimeout(() => store.setCouple({ [`read.${s.uid}`]: last }));
 }
 let left = 0;
 document.addEventListener('visibilitychange', () => { if (document.hidden) { left = Date.now(); return; } if (Date.now() - left > 6e4) { open4 = false; guard(); } render(); });
@@ -82,7 +83,7 @@ function clearError(form) {
   form.querySelectorAll('[aria-invalid]').forEach((i) => { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); });
 }
 const need = (d, ...rules) => { for (const [at, ok, msg] of rules) if (!ok) return { at, msg }; };
-const ERR = { 'permission-denied': '들어갈 수 없어요. 초대가 끝났거나 이미 둘이 쓰는 가계부예요. 새 링크를 받아주세요.', full: '지금은 새 가계부를 만들 수 없어요. 준비한 자리가 모두 찼을 수 있어요. 받은 초대 링크로는 들어갈 수 있어요.', 'own-code': '내가 만든 링크예요. 상대방에게 보내주세요.', paired: '이미 둘이 쓰는 가계부가 있어서 들어갈 수 없어요.', 'bad-photo': '이 사진은 열 수 없어요. 다른 사진을 골라주세요.', 'bad-code': '초대 링크가 취소됐거나 기간이 지났어요. 새 링크를 받아주세요.', refused: '상대방이 거절했거나 초대를 취소했어요.', 'bad-recovery': '복구 코드가 맞지 않아요. 20자리를 다시 확인해주세요.', 'bad-rescue': '이 가계부의 링크가 아니에요. 상대방에게 새로 받아주세요.', 'no-storage': '이 브라우저는 열쇠를 저장할 수 없어요. 시크릿 창이 아닌 Safari나 Chrome에서 열어주세요.', offline: '인터넷에 연결된 뒤 다시 눌러주세요.',
+const ERR = { 'permission-denied': '들어갈 수 없어요. 초대가 끝났거나 이미 둘이 쓰는 가계부예요. 새 링크를 받아주세요.', full: '지금은 새 가계부를 만들 수 없어요. 준비한 자리가 모두 찼을 수 있어요. 받은 초대 링크로는 들어갈 수 있어요.', 'own-code': '내가 만든 링크예요. 상대방에게 보내주세요.', paired: '이미 둘이 쓰는 가계부가 있어서 들어갈 수 없어요.', 'bad-photo': '이 사진은 열 수 없어요. 다른 사진을 골라주세요.', 'bad-code': '초대 링크가 취소됐거나 기간이 지났어요. 새 링크를 받아주세요.', frozen: '연결을 끊은 가계부라 보기와 내려받기만 돼요.', 'auth/popup-closed-by-user': '본인 확인을 취소했어요. 아무것도 지우지 않았어요.', 'auth/user-mismatch': '지금 로그인한 계정과 달라요. 같은 계정을 골라주세요.', 'auth/popup-blocked': '팝업이 막혀 본인 확인을 못 했어요. 팝업을 허용한 뒤 다시 해주세요.', refused: '상대방이 거절했거나 초대를 취소했어요.', 'bad-recovery': '복구 코드가 맞지 않아요. 20자리를 다시 확인해주세요.', 'bad-rescue': '이 가계부의 링크가 아니에요. 상대방에게 새로 받아주세요.', 'no-storage': '이 브라우저는 열쇠를 저장할 수 없어요. 시크릿 창이 아닌 Safari나 Chrome에서 열어주세요.', offline: '인터넷에 연결된 뒤 다시 눌러주세요.',
   unavailable: '인터넷 연결을 확인해주세요.', 'auth/unauthorized-domain': '이 주소는 로그인 허용 목록에 없어요. Firebase 인증 설정에 추가해주세요.', 'auth/operation-not-allowed': 'Firebase 인증 설정에서 Google 로그인을 켜주세요.', 'auth/configuration-not-found': 'Firebase에서 인증을 먼저 시작해주세요.' };
 const fail = (e) => toast(ERR[e?.code] ?? ERR[e?.message] ?? `저장하거나 불러오지 못했어요 (${e?.code ?? '알 수 없는 오류'})`);
 
@@ -368,7 +369,7 @@ function albumSheet() {
 function moveSheet(link = '') {
   const h = H();
   openSheet('상대방 가계부로 들어가기', `${field('받은 초대 링크', `<input name="link" value="${esc(link)}" autocomplete="off">`)}${text('name', '내 이름이나 애칭', h.name(s.uid))}
-    <p class="ask"><b>상대방이 승인하면 지금 혼자 쓰던 가계부는 지워져요.</b> 적어둔 기록과 사진을 되돌릴 수 없어요. 남기고 싶으면 더보기에서 엑셀용 파일로 먼저 내보내세요.</p>${check('sure', '지워져도 괜찮아요', '', false)}`, async (d) => {
+    <p class="ask"><b>상대방이 승인하면 지금 혼자 쓰던 가계부는 지워져요.</b> 적어둔 기록과 사진을 되돌릴 수 없어요. 남기고 싶으면 더보기에서 먼저 내려받으세요.</p>${check('sure', '지워져도 괜찮아요', '', false)}`, async (d) => {
     const inv = readInvite(d.link);
     const bad = need(d, ['link', inv, '받은 초대 링크를 그대로 붙여넣어주세요.'], ['name', d.name.trim(), '이름을 적어주세요.'], ['sure', d.sure === 'on', '지워져도 괜찮은지 확인해주세요.']);
     if (bad) return bad;
@@ -425,14 +426,29 @@ const newPin = () => { shut(); pad = { mode: 'new', typed: '', first: '', msg: '
 const pinSheet = () => (ui.pinned ? openSheet('앱 잠금', '<p>앱을 열 때와 1분 넘게 자리를 비웠을 때 비밀번호를 물어요.</p><button type="button" class="btn" data-act="newPin">비밀번호 바꾸기</button><button type="button" class="btn sub" data-act="dropPin">잠금 끄기</button>', null, null) : newPin());
 const dropPin = () => { pref.set(pinKey(), ''); ui.pinned = false; open4 = false; cover(); };
 
-function csv() {
-  const h = H(), y = ui.month.slice(0, 4), T = { spend: '소비', irregular: '비정기' };
+const csv = (rows) => {
   const cell = (x) => { const t = String(x ?? ''); return `"${(/^[=+\-@\t]/.test(t) ? `'${t}` : t).replaceAll('"', '""')}"`; };
-  const rows = [['날짜', '종류', '내용', '분류', '금액', '누구', '낸 사람', '나만 보기'], ...s.tx.filter((t) => t.year === y).sort((a, b) => a.date.localeCompare(b.date))
-    .map((t) => [t.date, T[t.type], t.name, t.cat, t.amount, h.name(t.who), t.payer === 'joint' ? '공동 통장' : h.name(t.payer), t.private ? '예' : ''])];
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })), download: `two-pockets-${y}.csv` });
-  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return new TextEncoder().encode('\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n'));
+};
+async function archive() {
+  toast('내려받을 파일을 만들고 있어요.');
+  const { tx, chat, photos, missed } = await store.archive((i, n) => { if (i % 20 === 0) toast(`사진을 담고 있어요. ${i}/${n}`); }), h = H(), T = { spend: '소비', irregular: '비정기' }, hide = (x) => (x.private ? '예' : ''), payer = (w) => (w === 'joint' ? '공동 통장' : h.name(w));
+  const all = tx.filter((t) => T[t.type]).sort((a, b) => a.date.localeCompare(b.date));
+  const files = [
+    ['기록.csv', csv([['날짜', '종류', '내용', '분류', '금액', '누구', '낸 사람', '나만 보기', '한 줄', '댓글', '사진'], ...all.map((t) => [t.date, T[t.type], t.name, t.cat, t.amount, h.name(t.who), payer(t.payer), hide(t), t.note, (t.comments ?? []).map((x) => `${h.name(x.by)}: ${x.text}`).join(' / '), t.photo ? `${t.photo}.jpg` : ''])])],
+    ['예산과 고정비.csv', csv([['종류', '이름', '한 달 금액', '누구', '낸 사람', '나가는 날', '시작', '끝', '나만 보기'], ...s.plans.map((p) => [v.KINDS[p.kind], p.name, p.amount, h.name(p.who), payer(p.payer), p.day, p.start, p.end, hide(p)])])],
+    ['일정.csv', csv([['날짜', '시간', '일정', '누구', '나만 보기'], ...s.events.map((e) => [e.date, e.time, e.title, h.name(e.who), hide(e)])])],
+    ...(v.married(s) ? [['자산.csv', csv([['달', '이름', '종류', '금액', '누구', '나만 보기'], ...s.assets.flatMap((x) => Object.entries(x.values).sort().map(([m, n]) => [m, x.name, x.cat, n, h.name(x.who), hide(x)]))])]] : []),
+    ['채팅.csv', csv([['시각', '누구', '내용', '사진'], ...chat.map((x) => [new Date(x.at).toLocaleString('ko-KR'), h.name(x.by), x.text, x.photo ? `${x.photo}.jpg` : ''])])],
+    ...photos.map(([id, u]) => [`사진/${id}.jpg`, u])];
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(zip(files)), download: `두주머니-${ui.today}.zip` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast(`기록 ${all.length}건과 사진 ${photos.length}장을 담았어요.${missed ? ` ${missed}개는 열지 못해 빠졌어요.` : ''}`);
 }
+// 되돌릴 수 없는 일은 무엇이 지워지는지 적고 한 번 더 확인받는다.
+const sureSheet = (title, body, label, run, save) => openSheet(title, `${body}${check('sure', label, '', false)}`, async (d) => { if (d.sure !== 'on') return { at: 'sure', msg: '확인하고 눌러주세요.' }; return await run() ?? { done: title }; }, save);
+const endSheet = () => sureSheet('연결 끊기', `<p>끊으면 바로 두 사람 모두 <b>보기와 내려받기만</b> 돼요. 30일 뒤에는 기록, 사진, 채팅이 모두 지워져요.</p><p>30일 안에 둘 다 원하면 되돌릴 수 있어요. ${esc(H().name(H().partner))}님 화면에도 끊었다고 보여요.</p>`, '연결을 끊을게요', async () => { await store.end(); location.hash = 'home'; return { done: '연결을 끊었어요. 30일 안에 되돌릴 수 있어요.' }; }, '연결 끊기');
+const restartSheet = () => sureSheet('새로 시작하기', '<p>이 가계부를 떠나 새 가계부를 만들어요. <b>떠나면 다시 볼 수 없어요.</b> 필요하면 먼저 내려받으세요.</p><p>내가 숨긴 기록은 바로 지워져요. 함께 쓴 기록은 상대방이 남은 기간 동안 볼 수 있고, 상대방도 떠나면 바로 지워져요.</p>', '떠날게요', () => store.restart(), '새로 시작하기');
+const withdrawSheet = () => sureSheet('탈퇴하기', `<p><b>계정과 내가 숨긴 기록은 바로 지워지고 되돌릴 수 없어요.</b></p><p>${s.phase === 'noCouple' ? '' : s.couple && !H().B ? '혼자 쓰던 가계부도 모두 지워져요.' : '함께 쓴 기록은 연결을 끊은 날부터 30일 동안 상대방이 보고 내려받을 수 있어요. 그 뒤에 지워져요.'} 필요하면 먼저 더보기에서 내려받으세요.</p><small>본인 확인을 위해 구글 로그인 창이 한 번 더 열려요.</small>`, '탈퇴할게요', async () => { await store.withdraw(); dropPin(); return true; }, '탈퇴하기');
 
 function voice() {
   if (rec) return rec.stop();
@@ -488,7 +504,7 @@ const acts = {
   plans: plansSheet, plan: (b) => planSheet(find('plans', b.dataset.id)), addPlan: (b) => planSheet(null, b.dataset.v),
   asset: (b) => assetSheet(find('assets', b.dataset.id)), addAsset: () => assetSheet(null),
   close: closeSheet, reopen: () => { store.write([{ col: 'closes', id: ui.month, data: null }]); shut(); toast('정산을 취소했어요.'); },
-  album: albumSheet, csv, shut, moveIn: () => moveSheet(),
+  album: albumSheet, archive, end: endSheet, restart: restartSheet, withdraw: withdrawSheet, askBack: (b) => store.askBack(!!b.dataset.v), undoEnd: async () => { await store.undoEnd(); toast('다시 이어서 써요.'); }, shut, moveIn: () => moveSheet(),
   del: (b) => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '한 번 더 누르면 지워요'; return; }
     onDelete(); shut(); toast('지웠어요. 30일 안에 휴지통에서 되살릴 수 있어요.');
@@ -519,10 +535,12 @@ const acts = {
   demo: () => { ui.demo = true; ui.joining = false; ui.month = c.monthOf(today()); s = null; history.replaceState(null, '', '#home'); render(true); scrollTo(0, 0); },
   swap: () => store.swap(), reset: () => { store.reset(); toast('예시 데이터를 되돌렸어요.'); },
 };
+// 다 적은 뒤에야 안 된다고 하지 않게, 적는 창을 열 때 먼저 알린다.
+const WRITES = new Set(['add', 'addMany', 'addTx', 'addEvent', 'addPlan', 'addAsset', 'photos', 'limits', 'album']);
 document.addEventListener('click', async (e) => {
   if (e.target === sheet) return shut();
   const b = e.target.closest('[data-act]'); if (!b) return;
-  try { await acts[b.dataset.act](b); } catch (err) { console.error(err); fail(err); }
+  try { if (s?.couple?.ended && WRITES.has(b.dataset.act)) throw new Error('frozen'); await acts[b.dataset.act](b); } catch (err) { console.error(err); fail(err); }
 });
 document.addEventListener('change', (e) => { if (e.target.name === 'type' && $('#make')) $('#make').textContent = `${v.TYPES.find((x) => x[0] === e.target.value)[1]} 만들기`; if (e.target.dataset.photo) picked(e.target).catch((err) => { console.error(err); fail(err); }); });
 document.addEventListener('input', (e) => {
@@ -553,6 +571,7 @@ document.addEventListener('submit', async (e) => {
       const inv = readInvite(d.link);
       if (!d.name.trim()) return showError(f, { at: 'name', msg: '이름을 적어주세요.' });
       if (ui.joining && !inv) return showError(f, { at: 'link', msg: '받은 초대 링크를 그대로 붙여넣어주세요.' });
+      if (d.age !== 'on') return showError(f, { at: 'age', msg: '만 14세부터 쓸 수 있어요.' });
       ui.entered = true;
       await (inv ? store.request(inv, d.name.trim()) : store.create(d.name.trim(), d.type));
       clearLink(); history.replaceState(null, '', '#home'); document.activeElement?.blur?.(); render(true); scrollTo(0, 0);

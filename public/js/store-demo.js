@@ -72,6 +72,7 @@ export function demoStore(emit, type) {
     },
     async signOut() { location.hash = ''; location.reload(); },
     write(ops) {
+      if (d.couple.ended) throw new Error('frozen');
       for (const o of ops) {
         if (o.col === 'photos') { if (o.patch) Object.assign(d.photos[o.id] ?? {}, o.patch); else delete d.photos[o.id]; continue; }
         if (!o.data && BIN.includes(o.col) && !o.patch && !o.comment && o.react === undefined) { d[o.col].find((y) => y.id === o.id).gone = Date.now(); continue; }
@@ -86,6 +87,14 @@ export function demoStore(emit, type) {
         if (o.data) d[o.col].push({ ...o.data, id: o.id ?? id() });
       }
       push();
+    },
+    async end() { Object.assign(d.couple, { ended: Date.now(), endedBy: uid }); push(); },
+    async askBack(on) { d.couple.back = on ? uid : undefined; push(); },
+    async undoEnd() { for (const k of ['ended', 'endedBy', 'back']) delete d.couple[k]; push(); },
+    async restart() { this.reset(); },
+    async archive() {
+      const photos = await Promise.all(Object.entries(d.photos).map(async ([k, p]) => [k, Uint8Array.from(p.url.includes(';base64,') ? atob(p.url.split(',')[1]) : decodeURIComponent(p.url.slice(p.url.indexOf(',') + 1)), (x) => x.charCodeAt(0))]));
+      return { tx: d.tx.filter((t) => !t.gone && (!t.private || t.by === uid)), chat: d.chat, photos, missed: 0 };
     },
     setCouple(p) { for (const [k, x] of Object.entries(p)) { const [a, b] = k.split('.'); d.couple[a] = b ? { ...d.couple[a], [b]: x } : x; } push(); },
     setMe(p) { Object.assign(d.me[uid], p); push(); },

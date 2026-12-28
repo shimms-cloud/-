@@ -71,6 +71,7 @@ export function firebaseStore(config, emit, onError) {
   // 30일이 지난 것은 앱을 열 때 지운다. 규칙이 그전에는 막는다. 시계가 조금 달라도 되게 1시간 늦춘다.
   const purged = new Set();
   function purge() {
+    if (s.couple?.ended) return;
     const old = s.trash.filter((x) => x.gone < Date.now() - MONTH30 - 36e5 && !purged.has(x.id));
     for (const x of old) {
       purged.add(x.id);
@@ -88,17 +89,24 @@ export function firebaseStore(config, emit, onError) {
   }
   function open(id) {
     cid = id;
-    let last, chain = Promise.resolve();
-    subs.push(fb.onSnapshot(cref(), (d) => {
-      if (!d.exists()) return;
+    let last, chain = Promise.resolve(), started = false;
+    subs.push(fb.onSnapshot(cref(), { includeMetadataChanges: true }, (d) => {
+      if (entering) return;
+      // 상대방이 먼저 정리해서 가계부가 없어졌다.
+      if (!d.exists()) { if (!d.metadata.fromCache) bye(() => fb.setDoc(uref(), { coupleId: fb.deleteField() }, { merge: true })); return; }
+      if (over(d.data())) { if (!d.metadata.fromCache) bye(() => drop(id)); return; }
       chain = chain.then(async () => {
         const x = d.data(), limits = await v.open(keys.c[id], `${id}/limits`, x.limits.toUint8Array());
         if (cid !== id) return;
-        s.couple = { ...x, limits: Object.fromEntries(Object.entries(limits).filter(([, n]) => Number.isFinite(n))), id }; s.phase = 'ready';
+        s.couple = { ...x, ended: x.ended?.toMillis() ?? null, limits: Object.fromEntries(Object.entries(limits).filter(([, n]) => Number.isFinite(n))), id }; s.phase = 'ready';
         const mark = `${x.invite}/${x.members.length}`; if (mark !== last) { last = mark; followInvite(x.invite); }
+        if (!started) { started = true; rest(); }
         emit(s);
       }).catch(fail);
     }, fail));
+  }
+  function rest() {
+    const id = cid;
     listen('plans'); listen('assets'); listen('events'); listen('tx', fb.where('year', '==', 'gone'));
     follow(fb.collection(db, 'couples', id, 'closes'), async (d) => {
       const x = await v.open(keys.c[id], at('closes', d.id), d.data().enc.toUint8Array());
@@ -124,17 +132,17 @@ export function firebaseStore(config, emit, onError) {
     const w = load('join'); if (w) follow1(w);
   });
   async function onMe(d) {
-    const { priv, ...raw } = d.data() ?? {}, { tax, learned } = s.me;
+    const { priv, ...raw } = d.data() ?? {}, { tax, learned, coupleId: had } = s.me;
     s.me = { ...raw, tax, learned };
     // 쓰는 중에 도착한 예전 값이 방금 넣은 값을 덮지 않게 한다. 복구 코드를 잃고 다시 시작했다면 예전 값은 열리지 않는다.
     if (priv && keys && !meBusy && !d.metadata.hasPendingWrites) Object.assign(s.me, await v.open(keys.p, 'priv', priv.toUint8Array()).catch(() => ({})));
     // 다른 기기에서 가계부를 옮겼으면 새 가계부로 다시 연다.
-    if (cid && raw.coupleId && raw.coupleId !== cid && !entering && !d.metadata.hasPendingWrites) return location.reload();
+    if (cid && had && raw.coupleId !== cid && !entering && !d.metadata.hasPendingWrites) return location.reload();
     if (raw.coupleId && !cid && !entering) { if (keys?.c[raw.coupleId]) open(raw.coupleId); else s.phase = 'locked'; }
     // 사본과 서버 값이 같으면 다시 알려주지 않으므로 사본만 보고도 시작한다. 지우는 일은 서버가 다시 확인한다.
     if (raw.old && !sweeping && !entering && !d.metadata.hasPendingWrites) sweep(raw.old);
-    // 오프라인 캐시가 비어 있을 때 "처음 온 사람"으로 착각하지 않게 서버 응답만 믿는다.
-    if (!raw.coupleId && !d.metadata.fromCache) s.phase = 'noCouple';
+    // 오프라인 캐시가 비어 있을 때 "처음 온 사람"으로 착각하지 않게 한다. 사본이 있으면 서버 값과 같을 때 다시 알려주지 않으므로 사본을 믿는다.
+    if (!raw.coupleId && (d.exists() || !d.metadata.fromCache)) s.phase = 'noCouple';
     emit(s);
   }
 
@@ -173,23 +181,53 @@ export function firebaseStore(config, emit, onError) {
     if (!cid) open(id);
   }
 
+  // 가계부 안의 문서 주소. mine이면 내가 숨긴 것만, all이면 상대방이 숨긴 것까지.
+  async function refsIn(id, { mine, all } = {}) {
+    const col = (k) => fb.collection(db, 'couples', id, k), hidden = [fb.where('private', '==', true), ...(all ? [] : [fb.where('by', '==', s.uid)])], jobs = [];
+    for (const k of [...KINDS, 'photos']) for (const part of mine ? [hidden] : [hidden, [fb.where('private', '==', false)]]) jobs.push(fb.query(col(k), ...part));
+    if (!mine) jobs.push(col('closes'), col('chat'));
+    return (await Promise.all(jobs.map((q) => fb.getDocsFromServer(q)))).flatMap((q) => q.docs.map((d) => d.ref));
+  }
+  async function wipe(refs) { while (refs.length) { const b = fb.writeBatch(db); refs.splice(0, 200).forEach((r) => b.delete(r)); await b.commit(); } }
+  // shortcut: 30일이 지나도 둘 중 한 명이 앱을 열어야 지워진다. 유료 요금제로 옮기면 서버가 날마다 지우게 바꾼다.
+  const over = (c) => c.left?.length === c.members.length || (!!c.ended && c.ended.toMillis() < Date.now() - MONTH30 - 36e5);
+  const bookOf = async (id) => (await fb.getDocFromServer(fb.doc(db, 'couples', id))).data();
+  // 가계부를 통째로 지운다. 중간에 끊기면 소속이 남아 있어 다음에 열 때 이어서 지운다.
+  async function drop(id, me = { coupleId: fb.deleteField() }) {
+    const c = await bookOf(id); if (!c) return fb.setDoc(uref(), me, { merge: true });
+    await wipe(await refsIn(id, { all: c.members.length > 1 }));
+    if (c.invite) await fb.deleteDoc(fb.doc(db, 'invites', c.invite)).catch(() => {});
+    const b = fb.writeBatch(db);
+    b.delete(fb.doc(db, 'couples', id)); b.set(count(), { n: fb.increment(-1), last: id }, { merge: true }); b.set(uref(), me, { merge: true });
+    await b.commit();
+  }
+  // 끝난 가계부를 정리하고 처음 화면으로. 정리하는 동안 온 소식으로 두 번 돌지 않게 한다.
+  const bye = (f) => { entering = true; f().then(() => location.reload()).catch((e) => { entering = false; fail(e); }); };
+
   // 옮겨 오기 전에 혼자 쓰던 가계부를 지운다. 중간에 끊겨도 users.old가 남아 다음에 열 때 이어서 지운다.
   async function sweep(old) {
     sweeping = true;
-    try {
-      const col = (k) => fb.collection(db, 'couples', old, k), refs = [];
-      for (const k of ['tx', 'plans', 'assets', 'events', 'photos']) for (const part of [[fb.where('private', '==', false)], [fb.where('private', '==', true), fb.where('by', '==', s.uid)]])
-        refs.push(...(await fb.getDocsFromServer(fb.query(col(k), ...part))).docs.map((d) => d.ref));
-      for (const k of ['closes', 'chat']) refs.push(...(await fb.getDocsFromServer(col(k))).docs.map((d) => d.ref));
-      while (refs.length) { const b = fb.writeBatch(db); refs.splice(0, 200).forEach((r) => b.delete(r)); await b.commit(); }
-      const b = fb.writeBatch(db);
-      b.delete(fb.doc(db, 'couples', old));
-      b.set(count(), { n: fb.increment(-1), last: old }, { merge: true });
-      b.set(fb.doc(db, 'users', s.uid), { old: fb.deleteField() }, { merge: true });
-      await b.commit();
-    } catch (e) { console.error(e); } // 다음에 열 때 다시 시도한다
+    try { await drop(old, { old: fb.deleteField() }); } catch (e) { console.error(e); }
     sweeping = false;
   }
+  // 떠난다. 내가 숨긴 기록은 바로 지우고, 함께 쓴 기록은 상대방이 30일 동안 볼 수 있게 둔다.
+  async function leave() {
+    if (!navigator.onLine) throw new Error('offline');
+    await queue; await fb.waitForPendingWrites(db);
+    const me = (await fb.getDocFromServer(uref())).data() ?? {};
+    if (me.old) await drop(me.old, { old: fb.deleteField() });
+    const id = me.coupleId, c = id && await bookOf(id); if (!id) return;
+    if (!c) return fb.setDoc(uref(), { coupleId: fb.deleteField() }, { merge: true });
+    if (c.members.length === 1) return drop(id);
+    if (!c.left?.includes(s.uid)) {
+      await wipe(await refsIn(id, { mine: true }));
+      await fb.updateDoc(fb.doc(db, 'couples', id), { left: fb.arrayUnion(s.uid), ...(!c.ended && { ended: now(), endedBy: s.uid }) });
+    }
+    if (over(await bookOf(id))) return drop(id);
+    await fb.setDoc(uref(), { coupleId: fb.deleteField() }, { merge: true });
+  }
+  // 끊은 뒤에는 보기만 된다. 바꾸는 일은 모두 여기서 막히고, 서버 규칙도 막는다.
+  const open4write = () => { if (s.couple?.ended) throw new Error('frozen'); };
   const count = () => fb.doc(db, 'app', 'count');
 
   const api = {
@@ -215,7 +253,7 @@ export function firebaseStore(config, emit, onError) {
     },
     async create(name, type) {
       const ref = fb.doc(fb.collection(db, 'couples')), b = fb.writeBatch(db), c = v.newKey();
-      setKeys({ p: v.newKey(), r: v.newRecovery(), ok: false, c: { [ref.id]: c } });
+      setKeys({ p: v.newKey(), r: v.newRecovery(), ok: false, ...keys, c: { [ref.id]: c } });
       b.set(ref, { members: [s.uid], names: { [s.uid]: name }, ratio: 50, type, color: 'white', limits: B(await v.seal(c, `${ref.id}/limits`, {})) });
       b.set(count(), { n: fb.increment(1), last: ref.id }, { merge: true });
       b.set(uref(), { coupleId: ref.id, keys: await locked(ref.id) }, { merge: true });
@@ -285,9 +323,10 @@ export function firebaseStore(config, emit, onError) {
         }, (e) => { asked.delete(id); s.photos[id] = null; if (e.code !== 'permission-denied') fail(e); }));
       }
     },
-    savePhoto: async (id, blob, meta) => putPhoto(id, new Uint8Array(await blob.arrayBuffer()), meta),
+    savePhoto: async (id, blob, meta) => { open4write(); return putPhoto(id, new Uint8Array(await blob.arrayBuffer()), meta); },
     // 달력이나 배경에서 뺀 사진은 사본을 만들어 휴지통에 둔다.
     async dropPhoto(slot, name, date) {
+      open4write();
       const id = `p${crypto.randomUUID()}`, u = await photoBytes(slot);
       await putPhoto(id, u, {}, { gone: now() });
       const tx = fb.doc(fb.collection(db, 'couples', cid, 'tx'));
@@ -295,6 +334,7 @@ export function firebaseStore(config, emit, onError) {
       fb.updateDoc(cref('photos', slot), { gone: now() }).catch(fail);
     },
     async restore(x, today) {
+      open4write();
       if (x.type === 'photo') {
         const u = await photoBytes(x.photo);
         if (s.photos[x.slot]) await api.dropPhoto(x.slot, x.name, today);
@@ -306,6 +346,7 @@ export function firebaseStore(config, emit, onError) {
     },
     // 잠그는 순간만 기다리고 서버 응답은 기다리지 않는다. 인터넷이 없어도 화면은 바로 바뀐다.
     write(ops) {
+      open4write();
       line(async () => {
         const b = fb.writeBatch(db);
         for (const { col, id, data, patch, react, comment } of ops) {
@@ -326,7 +367,40 @@ export function firebaseStore(config, emit, onError) {
         b.commit().catch(fail);
       });
     },
-    setCouple({ limits, ...patch }) { line(async () => { fb.updateDoc(cref(), { ...patch, ...(limits && { limits: B(await v.seal(keys.c[cid], `${cid}/limits`, limits)) }) }).catch(fail); }); },
+    setCouple({ limits, ...patch }) { open4write(); line(async () => { fb.updateDoc(cref(), { ...patch, ...(limits && { limits: B(await v.seal(keys.c[cid], `${cid}/limits`, limits)) }) }).catch(fail); }); },
+    end: () => fb.updateDoc(cref(), { ended: now(), endedBy: s.uid }),
+    askBack: (on) => fb.updateDoc(cref(), { back: on ? s.uid : fb.deleteField() }),
+    undoEnd: () => fb.updateDoc(cref(), { ended: fb.deleteField(), endedBy: fb.deleteField(), back: fb.deleteField() }),
+    async restart() {
+      entering = true;
+      try { await leave(); } catch (e) { entering = false; throw e; }
+      history.replaceState(null, '', '#home'); location.reload();
+    },
+    async withdraw() {
+      if (!navigator.onLine) throw new Error('offline');
+      // 오래전에 로그인했으면 계정 삭제가 거부된다. 기록을 지우기 전에 먼저 다시 확인한다.
+      if (!local) await fb.reauthenticateWithPopup(auth.currentUser, new fb.GoogleAuthProvider());
+      entering = true;
+      try { await leave(); if (s.wait) api.stopWait(); await fb.deleteDoc(uref()); } catch (e) { entering = false; throw e; }
+      const u = auth.currentUser; keep('vault', null); keep('join', null); stop();
+      // 기록은 이미 지웠다. 여기서 실패하면 빈 계정만 남고, 처음 화면에서 다시 탈퇴할 수 있다.
+      await fb.deleteUser(u).catch(console.error);
+      await fb.terminate(db); await fb.clearIndexedDbPersistence(db).catch(() => {});
+      location.reload();
+    },
+    // 내려받기용. 화면에 불러오지 않은 해와 채팅, 사진까지 모두 연다.
+    // shortcut: 사진을 모두 메모리에 올린다. 수백 MB가 되면 해마다 나눠 받게 바꾼다.
+    async archive(step) {
+      const col = (k) => fb.collection(db, 'couples', cid, k), parts = [[fb.where('private', '==', false)], [fb.where('private', '==', true), fb.where('by', '==', s.uid)]];
+      const all = async (k) => (await Promise.all(parts.map((p) => fb.getDocs(fb.query(col(k), ...p))))).flatMap((q) => q.docs);
+      const ok = (l) => Promise.all(l.map((p) => p.catch(() => { missed++; return null; }))).then((x) => x.filter(Boolean));
+      let missed = 0;
+      const tx = (await ok((await all('tx')).map((d) => readItem('tx', d)))).filter((x) => !x.gone);
+      const chat = await ok((await fb.getDocs(fb.query(col('chat'), fb.orderBy('at')))).docs.map(async (d) => { const { by, at: when, enc } = d.data(); return { by, at: when, ...(await v.open(keys.c[cid], at('chat', d.id), enc.toUint8Array())) }; }));
+      const pics = await all('photos'), photos = [];
+      for (const d of pics) { step(photos.length + 1, pics.length); if (!d.data().gone) photos.push([d.id, await photoBytes(d.id, d.data()).catch(() => { missed++; return null; })]); }
+      return { tx, chat, photos: photos.filter((p) => p[1]), missed };
+    },
     setMe(patch) {
       s.me = { ...s.me, ...patch }; meBusy++;
       line(async () => { const { tax = {}, learned = {} } = s.me; fb.setDoc(uref(), { priv: B(await v.seal(keys.p, 'priv', { tax, learned })) }, { merge: true }).catch(fail); }).finally(() => { meBusy--; });
