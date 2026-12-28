@@ -111,3 +111,9 @@ test('주머니: 넣은 돈과 꺼낸 돈을 더하고, 지운 주머니의 돈�
   const l = [{ id: 'b', name: '선물', goal: 10, date: '2026-02-01' }, { id: 'a', name: '여행', goal: 100, date: '2026-01-01' }, { id: '1', into: 'a', amount: 70, date: '2026-01-02' }, { id: '2', into: 'a', amount: -20, date: '2026-01-05' }, { id: '3', into: '없음', amount: 9, date: '2026-01-05' }];
   assert.deepEqual(c.pocketsOf(l).map((p) => [p.name, p.saved, p.adds.map((x) => x.id)]), [['여행', 50, ['2', '1']], ['선물', 0, []]]);
 });
+test('이월과 할부: 남은 돈만 넘기고, 넘긴 돈은 수입에서 또 빼지 않는다', () => {
+  const P = [{ kind: 'income', amount: 1000, start: '2026-01', end: null }, { kind: 'budget', who: 'a', amount: 500, start: '2026-01', end: null }], l = [{ ...spend({ who: 'a', date: '2026-01-31' }), amount: 200, private: true }];
+  assert.deepEqual(c.leftover(l, P, '2026-02', 'a'), { amount: 300, private: true }); assert.equal(c.leftover([{ ...l[0], amount: 900 }], P, '2026-02', 'a').amount, 0); assert.equal(c.leftover(l, P, '2026-02', 'joint').amount, 0);
+  const r = c.summary([], [...P, { kind: 'budget', who: 'a', amount: 300, start: '2026-02', end: '2026-02', carry: true }], '2026-02'); assert.equal(r.budget, 800); assert.equal(r.left, 500);
+  assert.equal(c.nth({ from: '2026-11' }, '2027-01'), 3);
+});

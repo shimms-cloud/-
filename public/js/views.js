@@ -57,6 +57,11 @@ const mine = (t) => t.type === 'spend' || t.type === 'irregular';
 export const small = (h, l) => `<ul class="list">${l.map((t) => row('tx', t.id, esc(t.name) + lock(t), [h.name(t.who), t.cat, t.avoid && '아낄 수 있었어요'].filter(Boolean).map(esc).join(', '), won(t.amount))).join('')}</ul>`;
 
 // ---------- 홈 ----------
+// 지난달에 남은 예산 넘겨받기. 지난달 기록을 다 받은 뒤에만 권한다. 덜 받은 채로 세면 남은 돈이 부풀려진다.
+const carries = (s, ui) => (ui.month !== c.monthOf(ui.today) || s.pending || s.couple.ended ? '' : ['joint', s.uid].map((w) => {
+  const x = c.plansIn(s.plans, ui.month).some((p) => p.carry && p.who === w) ? 0 : c.leftover(s.tx, s.plans, ui.month, w).amount;
+  return x ? `<button class="tab" data-act="carry" data-v="${esc(w)}"><span>지난달 ${w === 'joint' ? '공동' : '내'} 주머니에 남은 돈<small>누르면 이번 달 주머니로 넘어와요</small></span><b>${won(x)}</b></button>` : '';
+}).join(''));
 // 맨 위: 이번 달에 쓴 돈과 두 주머니(공동, 내 것)에 남은 돈. 그 아래로 기록이 이어진다.
 function book(s, ui, h) {
   const m = ui.month, all = c.txIn(s.tx, m).filter(mine), P = c.plansIn(s.plans, m).filter((p) => p.kind === 'budget'), left = c.daysLeft(m, ui.today);
@@ -67,7 +72,7 @@ function book(s, ui, h) {
   };
   const cl = s.closes[m], t = h.B && c.settle(s.tx, s.plans, m, [h.A, h.B], cl?.ratio ?? s.couple.ratio);
   return `<section class="purse"><div class="line"><h2>${m === c.monthOf(ui.today) ? '이번 달' : mo(m)} 쓴 돈</h2><a class="link" href="#money">자세히</a></div><p class="huge">${won(sum(all))}</p><p><small>고정비를 빼고 ${h.B ? '둘이 합친' : '내가 쓴'} 금액이에요</small></p>
-    <div class="pks">${pot('joint')}${pot(s.uid)}</div>
+    <div class="pks">${pot('joint')}${pot(s.uid)}</div>${Number(ui.today.slice(8)) <= 7 ? carries(s, ui) : ''}
     ${t && t.amount ? `<button class="tab" data-act="close"><span>정산<small>${esc(h.name(t.from))}님이 ${esc(h.name(t.to))}님에게${cl?.sent ? ', 보냈어요' : ''}</small></span><b>${won(t.amount)}</b></button>` : ''}</section>`;
 }
 // 여행이나 선물을 위해 같이 모으는 주머니. 이번 달에 쓴 돈과는 따로 센다.
@@ -188,11 +193,11 @@ export function money(s, ui) {
   const cats = [...new Set([...spent.map((x) => x.cat), ...Object.keys(lim).filter((k) => lim[k])])].map((k) => [k, sum(spent.filter((x) => x.cat === k))]).sort((a, b) => b[1] - a[1]);
   const fixed = P.filter((p) => p.kind === 'fixed').sort((a, b) => b.amount - a.amount), irr = c.txIn(s.tx, m, 'irregular').sort(byDate), net = c.netWorth(s.assets, m);
   return `${top(m, ' 가계부')}<div class="feed">${s.couple.ended ? '' : ask(s, h)}${paper(`
-    ${part('남은 돈', pots || empty('예산을 정하면 하루에 얼마씩 쓰면 되는지 알려드려요.'), more1('plans', '예산 짜기'))}
+    ${part('남은 돈', (pots || empty('예산을 정하면 하루에 얼마씩 쓰면 되는지 알려드려요.')) + carries(s, ui), more1('plans', '예산 짜기'))}
     ${t ? part('정산', t.amount ? L(`${esc(h.name(t.from))}님이 ${esc(h.name(t.to))}님에게`, won(t.amount), cl?.sent ? '보냈어요' : `공동으로 쓴 ${won(t.joint)}`) : L('서로 보낼 돈이 없어요', ''), more1('close', cl ? '정산 보기' : '정산하기')) : ''}
     ${due.length ? part('곧 나갈 돈', due.map((x) => B('plan', x.id, `${dot(x.date)} ${esc(x.name)}`, won(x.amount), esc(h.name(x.payer ?? x.who)))).join('')) : ''}
     ${part('어디에 썼나', cats.map(([k, v]) => B('cat', k, esc(k), won(v), lim[k] ? (v > lim[k] ? `<span class="bad">한도보다 ${won(v - lim[k])} 더 썼어요</span>` : `${won(lim[k] - v)} 더 쓸 수 있어요`) : '')).join('') + (av.count && now ? `<p><small>이번 주에 아낄 수 있었던 돈 ${won(av.total)}</small></p>` : '') || empty('아직 쓴 돈이 없어요.'), more1('limits', '분류와 한도'))}
-    ${part('고정비', fixed.map((p) => B('plan', p.id, esc(p.name) + lock(p), won(p.amount), [h.name(p.who), p.day && `매달 ${p.day}일`].filter(Boolean).map(esc).join(', '))).join('') || empty('월세, 보험, 통신비처럼 매달 나가는 돈이에요.'), `<button class="link" data-act="addPlan" data-v="fixed">추가하기</button>`)}
+    ${part('고정비', fixed.map((p) => B('plan', p.id, esc(p.name) + lock(p), won(p.amount), [p.n && `${p.n}개월 중 ${c.nth(p, m)}번째`, h.name(p.who), p.day && `매달 ${p.day}일`].filter(Boolean).map(esc).join(', '))).join('') || empty('월세, 보험, 통신비처럼 매달 나가는 돈이에요.'), `<span><button class="link" data-act="addInst">할부</button> <button class="link" data-act="addPlan" data-v="fixed">추가하기</button></span>`)}
     ${part('비정기 지출', irr.map((x) => B('tx', x.id, esc(x.name) + lock(x), won(x.amount), `${dot(x.date)}, ${esc(h.name(x.who))}`)).join('') || empty('경조사, 여행, 세금처럼 가끔 나가는 큰돈이에요.'), more1('addTx', '추가하기', 'irregular'))}
     ${part('한 달 계산', `${L('수입', won(r.income))}${L('저축', won(-r.saving))}${L('고정비', won(-r.fixed))}${L(cl ? '쓴 변동비' : '변동비 예산', won(-r.variable))}${L('비정기 지출', won(-r.irregular))}<div class="total">${L(r.left < 0 ? '모자란 돈' : '남기는 돈', `<span class="${r.left < 0 ? 'bad' : ''}">${won(Math.abs(r.left))}</span>`)}</div>`)}
     <div class="part"><button class="pill" data-act="card">${mo(m)} 결산 카드 만들기</button></div>

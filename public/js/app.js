@@ -249,7 +249,7 @@ function quickSheet() {
   const x = { date: defaultDate(), who: s.uid, payer: s.uid, pay: pref.get('pay') ?? 'credit' };
   openSheet('얼마 썼어요?', `${money('amount', '금액')}${text('name', '내용', '', 'placeholder="점심 김치찌개" enterkeyhint="done"')}${seg('who', '누구를 위해 썼나요', people(), x.who)}
     <details><summary>날짜, 분류, 결제 수단</summary><div class="inner">${field('날짜', `<input type="date" name="date" value="${x.date}">`)}${select('cat', '분류', [AUTO, ...cats()], AUTO)}<div data-payer>${seg('payer', '누가 냈나요', payers(), x.payer)}</div>${seg('pay', '무엇으로 냈나요', PAY, x.pay)}${check('avoid', '아낄 수 있었어요', '이번 주에 줄일 수 있었던 돈으로 모아 보여줘요')}${priv(false)}</div></details>
-    <div class="f"><span>다르게 적기</span><div class="pills"><button type="button" class="pill" data-act="addMany">여러 개·결제 문자</button><button type="button" class="pill" data-act="addTx" data-v="irregular">비정기 지출</button><button type="button" class="pill" data-act="addEvent" data-v="${ui.day ?? ui.today}">일정</button></div></div>`, (d) => {
+    <div class="f"><span>다르게 적기</span><div class="pills"><button type="button" class="pill" data-act="addMany">여러 개·결제 문자</button><button type="button" class="pill" data-act="addTx" data-v="irregular">비정기 지출</button><button type="button" class="pill" data-act="addInst">할부</button><button type="button" class="pill" data-act="addEvent" data-v="${ui.day ?? ui.today}">일정</button></div></div>`, (d) => {
     const amount = num(d.amount), name = d.name.trim(), date = d.date || x.date, id = crypto.randomUUID();
     const bad = need(d, ['amount', amount, '금액을 넣어주세요.'], ['name', name, '무엇에 썼는지 적어주세요.']);
     if (bad) return bad;
@@ -372,6 +372,28 @@ function planSheet(p, kind = p?.kind) {
   });
   onDelete = () => { store.write(c.editPlan(p, ui.month, null, $('form', sheet).elements.once.value === 'yes').map((o) => ({ ...o, col: 'plans' }))); };
   syncForm();
+}
+
+// 할부는 정해진 달만큼만 나가는 고정비로 적는다.
+function instSheet() {
+  openSheet('할부 넣기', `${text('name', '무엇을 샀나요', '', 'placeholder="냉장고"')}${money('amount', '전체 금액')}${field('몇 달로 나누나요', '<input class="num" name="n" type="number" min="2" max="60" inputmode="numeric" value="3">')}${field('매달 며칠에 나가나요 (없어도 돼요)', '<input class="num" name="day" type="number" min="1" max="31" inputmode="numeric">')}
+    ${seg('who', '누구를 위해 썼나요', people(), s.uid)}<div data-payer>${seg('payer', '누가 내나요', payers(), s.uid)}</div>${priv(false)}<small>${Number(ui.month.slice(5))}월부터 매달 고정비에 들어가요. 이자는 전체 금액에 더해 적어주세요.</small>`, (d) => {
+    const all = num(d.amount), n = Number(d.n), m = ui.month;
+    const bad = need(d, ['name', d.name.trim(), '이름을 적어주세요.'], ['amount', all, '금액을 넣어주세요.'], ['n', Number.isInteger(n) && n >= 2 && n <= 60, '2에서 60 사이로 넣어주세요.'], ['day', !d.day || (d.day >= 1 && d.day <= 31), '1에서 31 사이로 넣어주세요.']);
+    if (bad) return bad;
+    const amount = Math.round(all / n);
+    store.write([{ col: 'plans', data: { kind: 'fixed', name: d.name.trim(), amount, day: Number(d.day) || null, payer: d.payer ?? d.who, ...owner(d), start: m, end: c.addMonth(m, n - 1), n, from: m } }]);
+    return { done: `${n}달 동안 매달 ${c.won(amount)}씩 고정비에 넣었어요.` };
+  });
+  syncForm();
+}
+function carry(b) {
+  const w = b.dataset.v, m = ui.month, x = c.leftover(s.tx, s.plans, m, w), id = `carry-${m}-${w}`;
+  if (!x.amount) return;
+  // 둘이 동시에 눌러도 한 번만 들어가게 이름을 정해둔다. 휴지통에 같은 것이 있으면 새 이름을 쓴다.
+  const by = w === 'joint' ? 'joint' : s.uid;
+  store.write([{ col: 'plans', id: s.trash.some((t) => t.id === id) ? crypto.randomUUID() : id, data: { kind: 'budget', name: '지난달에서 넘어온 돈', amount: x.amount, who: by, payer: by, day: null, start: m, end: m, carry: true, private: x.private && w !== 'joint', by: s.uid } }]);
+  toast(`${c.won(x.amount)}을 이번 달 주머니로 넘겼어요.`);
 }
 
 function assetSheet(a) {
@@ -533,6 +555,7 @@ const acts = {
     setTax(patch); toast('앱에 적은 카드값을 넣었어요.');
   },
   photos: photosSheet, card: cardSheet,
+  addInst: () => instSheet(), carry,
   goMonth: (b) => { ui.month = b.dataset.v; render(true); scrollTo(0, 0); },
   addPocket: () => pocketSheet(), pocket: (b) => putSheet(b.dataset.id), editPocket: (b) => pocketSheet(jar(b.dataset.id)),
   dropPut: (b) => { store.write([{ col: 'pockets', id: b.dataset.id, data: null }]); shut(); toast('지웠어요. 30일 안에 휴지통에서 되살릴 수 있어요.'); },
@@ -593,7 +616,7 @@ const acts = {
   swap: () => store.swap(), reset: () => { store.reset(); toast('예시 데이터를 되돌렸어요.'); },
 };
 // 다 적은 뒤에야 안 된다고 하지 않게, 적는 창을 열 때 먼저 알린다.
-const WRITES = new Set(['add', 'addMany', 'addTx', 'addEvent', 'addFirst', 'addPlan', 'addAsset', 'addPocket', 'editPocket', 'dropPut', 'photos', 'limits', 'album']);
+const WRITES = new Set(['add', 'addMany', 'addTx', 'addEvent', 'addFirst', 'addPlan', 'addInst', 'carry', 'addAsset', 'addPocket', 'editPocket', 'dropPut', 'photos', 'limits', 'album']);
 document.addEventListener('click', async (e) => {
   if (e.target === sheet) return shut();
   const b = e.target.closest('[data-act]'); if (!b) return;

@@ -27,11 +27,19 @@ export const txIn = (tx, m, ...types) => tx.filter((t) => t.date.startsWith(m) &
 export function summary(tx, plans, m, closed) {
   const P = plansIn(plans, m);
   const k = (kind) => sum(P.filter((p) => p.kind === kind));
-  const income = k('income'), saving = k('saving'), fixed = k('fixed'), budget = k('budget');
+  const income = k('income'), saving = k('saving'), fixed = k('fixed'), budget = k('budget'), carried = sum(P.filter((p) => p.carry));
   const spent = sum(txIn(tx, m, 'spend')), irregular = sum(txIn(tx, m, 'irregular'));
-  const variable = closed ? spent : Math.max(budget, spent);
+  const variable = closed ? spent : Math.max(budget - carried, spent); // 넘겨받은 돈은 지난달 수입이라 이번 달 수입에서 또 빼지 않는다
   return { income, saving, fixed, budget, spent, irregular, variable, left: income - saving - fixed - variable - irregular };
 }
+
+// 지난달 주머니에 남은 돈. 숨긴 예산이나 기록이 섞여 있으면 결과도 숨겨야 한다.
+export function leftover(tx, plans, m, who) {
+  const p = addMonth(m, -1), has = plansIn(plans, p).filter((x) => x.kind === 'budget' && x.who === who), out = txIn(tx, p, 'spend').filter((t) => t.who === who);
+  return { amount: Math.max(0, sum(has) - sum(out)), private: [...has, ...out].some((x) => x.private) };
+}
+// 할부가 이 달에 몇 번째인지. 중간에 고쳐 기간이 잘려도 처음 달(from)부터 센다.
+export const nth = (p, m) => (Number(m.slice(0, 4)) - Number(p.from.slice(0, 4))) * 12 + Number(m.slice(5)) - Number(p.from.slice(5)) + 1;
 
 // 낸 사람은 더하고 부담할 사람은 뺀다. 공동 통장(payer=joint)으로 낸 돈은 주고받을 게 없다.
 export function settle(tx, plans, m, [a, b], ratioA) {
