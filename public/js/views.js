@@ -3,7 +3,7 @@ import { esc, venn, line, six, bar, icon } from './ui.js';
 import { cardDeduction, saved, compare } from './tax.js';
 
 const { won, man, sum } = c;
-export const ASSET_CATS = { '집·보증금': '#8f6bb8', 투자: '#ff7a59', 예적금: '#2fb99d', 연금: '#ffd15c', 기타: '#a79bb3', 대출: '' };
+export const ASSET_CATS = { '집·보증금': '#ff7096', 투자: '#ffa45c', 예적금: '#38aef0', 연금: '#ffd34d', 기타: '#b9b0bd', 대출: '' };
 export const KINDS = { income: '수입', saving: '저축', fixed: '고정비', budget: '변동비 예산' };
 export const SIDE = { side: '부수입', saved: '아낀 돈', cost: '든 비용' };
 const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -67,8 +67,8 @@ export function log(s, ui) {
   const mine = c.txIn(s.tx, m, 'spend').filter((t) => t.who === w), spent = sum(mine);
   const budget = sum(c.plansIn(s.plans, m).filter((p) => p.kind === 'budget' && p.who === w)), left = budget - spent, days = c.daysLeft(m, ui.today);
   return `<div class="hero"><h1>뭐에 썼나요?</h1><p class="mute" style="margin:4px 0 12px">여러 개를 한 번에 적어도 나눠서 정리해요.</p>
-    <textarea id="draft" aria-label="쓴 돈 적기" style="color:var(--ink)" placeholder="점심 9000, 커피 4500&#10;택시 1만2천원">${esc(ui.draft)}</textarea>
-    <div class="two" style="margin-top:10px;${ui.voice ? '' : 'grid-template-columns:1fr'}">${ui.voice ? `<button class="btn sub" data-act="voice">${ui.listening ? '듣는 중, 누르면 끝' : '말로 적기'}</button>` : ''}<button class="btn" data-act="split" style="background:var(--j);color:#28183a">나눠서 기록하기</button></div></div>
+    <textarea id="draft" aria-label="쓴 돈 적기" placeholder="점심 9000, 커피 4500&#10;택시 1만2천원">${esc(ui.draft)}</textarea>
+    <div class="two" style="margin-top:10px;${ui.voice ? '' : 'grid-template-columns:1fr'}">${ui.voice ? `<button class="btn sub" data-act="voice">${ui.listening ? '듣는 중, 누르면 끝' : '말로 적기'}</button>` : ''}<button class="btn" data-act="split">나눠서 기록하기</button></div></div>
     <section>${avoid.count ? `<div class="note"><small>이번 주에 아낄 수 있었던 돈, ${avoid.count}건</small><h1>${won(avoid.total)}</h1><small>매주 이만큼 모으면 1년에 ${man(avoid.total * 52)}, 10년이면 ${man(avoid.total * 520)}이에요. 이자는 빼고 계산했어요.</small></div>` : ''}</section>
     <section><div class="month" style="margin:0">${monthNav(m).replace('<div class="month">', '').replace(/<\/div>$/, '')}</div>
       <div class="seg" role="group" aria-label="누구 기록">${h.who.map((x) => `<button data-act="who" data-v="${esc(x)}" aria-pressed="${x === w}">${esc(h.name(x))}</button>`).join('')}</div>
@@ -132,7 +132,7 @@ export function taxResult(s, ui) {
   if (ready.length < 2) return `${cards}<p class="mute" style="margin-top:12px">두 사람 연봉을 모두 넣으면 비교해드려요.</p>`;
   const amt = Number(s.me.tax?.[ui.taxYear]?.next ?? 1000000), r = compare(data, amt, ui.taxYear), best = r[0], tie = r.filter((x) => best.gain - x.gain < 1000).length > 1;
   const nm = (x) => `${esc(h.name(ppl[x.person]))} ${x.card === 'debit' ? '체크카드' : '신용카드'}`;
-  return `<div class="note" style="background:var(--j);color:#28183a"><p>${man(amt)}을 더 쓴다면</p><h1>${best.gain < 1000 ? '어느 카드로 써도 세금은 그대로예요' : tie ? '유리한 카드가 여러 장이에요' : `${nm(best)}가 유리해요`}</h1></div>
+  return `<div class="note" style="background:var(--j);color:var(--ink)"><p>${man(amt)}을 더 쓴다면</p><h1>${best.gain < 1000 ? '어느 카드로 써도 세금은 그대로예요' : tie ? '유리한 카드가 여러 장이에요' : `${nm(best)}가 유리해요`}</h1></div>
     <ul class="rows">${r.map((x) => `<li class="row"><span>${nm(x)}</span><b class="${x.gain >= 1000 ? 'good' : ''}">${x.gain >= 1000 ? `세금 약 ${won(Math.round(x.gain / 100) * 100)} 감소` : '변화 없음'}</b></li>`).join('')}</ul>${cards}`;
 }
 export function tax(s, ui) {
