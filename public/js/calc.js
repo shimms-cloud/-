@@ -88,3 +88,33 @@ export function man(n) {
   const all = Math.floor(v / 10000), eok = Math.floor(all / 10000), rest = all % 10000;
   return sign + [eok && `${eok.toLocaleString('ko-KR')}억`, rest && `${rest.toLocaleString('ko-KR')}만`].filter(Boolean).join(' ') + '원';
 }
+
+// 나가는 날(day)을 적은 고정비를 그 달의 날짜로 바꾼다. 31일은 짧은 달의 마지막 날로 본다.
+export function bills(plans, m) {
+  const [y, mo] = m.split('-').map(Number), last = new Date(y, mo, 0).getDate();
+  return plansIn(plans, m).filter((p) => p.kind === 'fixed' && p.day).map((p) => ({ ...p, date: `${m}-${pad(Math.min(p.day, last))}` }));
+}
+export function upcoming(plans, events, today, days = 7) {
+  const [y, m, d] = today.split('-').map(Number), end = ymd(new Date(y, m - 1, d + days)), now = monthOf(today);
+  return [...events, ...bills(plans, now), ...bills(plans, addMonth(now, 1))]
+    .filter((x) => x.date >= today && x.date <= end).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// 한 달을 추억으로 읽는다. 숨긴 기록은 두 사람 화면이 달라지지 않게 뺀다.
+export function memory(tx, m) {
+  const l = txIn(tx, m, 'spend', 'irregular').filter((t) => t.who === 'joint' && !t.private);
+  // 말이 많이 오간 기록, 사진이나 한 줄이 있는 기록, 금액이 큰 기록 순서로 이 달의 하이라이트를 고른다.
+  const heat = (t) => ((t.comments?.length ?? 0) + Object.values(t.react ?? {}).filter(Boolean).length) * 10 + !!t.photo + !!t.note;
+  const seen = new Map();
+  for (const t of l) (seen.get(t.name) ?? seen.set(t.name, new Set()).get(t.name)).add(t.date);
+  const [place, days] = [...seen].sort((a, b) => b[1].size - a[1].size)[0] ?? [];
+  return { days: new Set(l.map((t) => t.date)).size, total: sum(l), big: l.reduce((a, t) => (!a || heat(t) - heat(a) > 0 || (heat(t) === heat(a) && t.amount > a.amount) ? t : a), null), place: days?.size > 1 ? place : null, visits: days?.size ?? 0 };
+}
+// 한 달 전과 1년 전 오늘. 사진이나 한 줄이 있는 기록만 꺼낸다.
+// 받침에 맞춘 이에요/예요
+export const ieyo = (w) => { const k = String(w).charCodeAt(String(w).length - 1) - 0xac00; return k >= 0 && k < 11172 && k % 28 === 0 ? '예요' : '이에요'; };
+export function onThisDay(tx, today) {
+  const d = today.slice(8), at = (m) => `${m}-${d}`;
+  return [['1년 전 오늘', at(addMonth(monthOf(today), -12))], ['한 달 전 오늘', at(addMonth(monthOf(today), -1))]]
+    .flatMap(([ago, date]) => tx.filter((t) => t.date === date && (t.photo || t.note)).map((t) => ({ ago, t })));
+}

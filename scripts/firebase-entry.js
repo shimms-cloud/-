@@ -6,5 +6,6 @@ export {
 export {
   initializeFirestore, connectFirestoreEmulator, persistentLocalCache, persistentMultipleTabManager, terminate,
   clearIndexedDbPersistence, waitForPendingWrites, collection, doc, query, where, onSnapshot, getDoc, getDocFromServer,
-  writeBatch, setDoc, updateDoc, arrayUnion, serverTimestamp, Timestamp,
+  writeBatch, setDoc, updateDoc, deleteDoc, arrayUnion, serverTimestamp, Timestamp,
 } from 'firebase/firestore';
+export { orderBy, limit, Bytes } from 'firebase/firestore';

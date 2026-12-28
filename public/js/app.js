@@ -2,6 +2,7 @@ import * as c from './calc.js';
 import * as v from './views.js';
 import { esc } from './ui.js';
 import { parse, categorize, learnKey, CATS } from './parse.js';
+import { looksPay, splitPays, parsePay, group } from './pay.js';
 import { demoStore } from './store-demo.js';
 
 const $ = (q, el = document) => el.querySelector(q);
@@ -11,12 +12,13 @@ const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { ret
 const today = () => c.ymd(new Date());
 
 let store = null, s = null, dirty = false, onSubmit = null, rec = null;
-const ui = { month: c.monthOf(today()), today: today(), draft: '', who: null, owner: null, voice: !!Speech, listening: false, demo: false, real: false, taxYear: Number(today().slice(0, 4)), code: '' };
+const ui = { month: c.monthOf(today()), today: today(), draft: '', who: null, owner: null, day: null, search: false, q: '', url: null, voice: !!Speech, demo: false, real: false, taxYear: Number(today().slice(0, 4)), code: '' };
 
 // ---------- 그리기 ----------
-const ROUTES = ['home', 'log', 'side', 'assets', 'more', 'tax'];
+const ROUTES = ['home', 'cal', 'memory', 'chat', 'money', 'side', 'assets', 'more', 'tax', 'auto'];
 const route = () => { const r = location.hash.slice(1); return ROUTES.includes(r) ? r : 'home'; };
 function render(force) {
+  if (s?.phase === 'ready' && route() === 'chat' && $('#msgs') && view.dataset.chat === s.uid) return liveChat();
   // 글을 쓰는 중에 다시 그리면 한글 조합이 끊긴다. 입력을 마친 뒤로 미룬다.
   if (!force && view.contains(document.activeElement) && document.activeElement.matches('input,textarea')) { dirty = true; return; }
   const was = view.contains(document.activeElement) && document.activeElement.closest('[data-act]');
@@ -28,14 +30,28 @@ function render(force) {
   else if (s.phase === 'signedOut') view.innerHTML = v.intro(ui);
   else if (s.phase === 'noCouple') view.innerHTML = v.start(ui);
   if (!ready) return;
+  refreshTalk(); dropJunk(); ui.url = store.inboxUrl();
   const r = route();
-  store.needYears([...new Set([ui.month.slice(0, 4), ui.today.slice(0, 4), c.weekStart(ui.today).slice(0, 4), r === 'tax' ? String(ui.taxYear) : ui.month.slice(0, 4)])]);
-  const demo = ui.demo ? `<div class="demo"><span>예시예요. ${esc(s.couple.names[s.uid])}님 화면</span><button data-act="swap">상대 화면 보기</button></div>` : '';
-  view.innerHTML = demo + v[r](s, ui);
-  nav.innerHTML = v.tabs(r);
+  store.needYears([...new Set([ui.month.slice(0, 4), ui.today.slice(0, 4), c.weekStart(ui.today).slice(0, 4), r === 'tax' ? String(ui.taxYear) : r === 'memory' ? String(ui.today.slice(0, 4) - 1) : ui.month.slice(0, 4)])]);
+  const demo = ui.demo ? `<div class="demo"><span>예시 데이터, ${esc(s.couple.names[s.uid])}님 화면</span><button class="link" data-act="swap">상대 화면 보기</button></div>` : '';
+  if (r === 'chat' && !H().partner) { history.replaceState(null, '', '#home'); return render(true); }
+  view.innerHTML = demo + v[r](s, ui); view.dataset.chat = r === 'chat' ? s.uid : '';
+  wantPhotos(); refreshSlots(); nav.hidden = r === 'chat';
+  if (r === 'chat') liveChat(true);
+  nav.innerHTML = v.dock(r, v.inboxList(s, ui).length);
   // 다시 그려도 키보드와 화면 낭독기가 누르던 자리를 잃지 않게 한다.
   if (was) [...view.querySelectorAll('[data-act]')].find((b) => ['act', 'v', 'id'].every((k) => b.dataset[k] === was.dataset[k]))?.focus({ preventScroll: true });
 }
+const wantPhotos = () => store.needPhotos([...new Set(['bg', ui.month, ...[...document.querySelectorAll('[data-ph]')].map((e) => e.dataset.ph)])]);
+// 채팅은 쓰던 글이 사라지지 않게 대화 목록만 갈아 끼운다.
+function liveChat(first) {
+  const box = $('#msgs'), low = first || innerHeight + scrollY > document.documentElement.scrollHeight - 160;
+  if (!first) { box.innerHTML = v.msgs(s); $('#chatbg').innerHTML = v.chatBg(s); refreshSlots(); wantPhotos(); }
+  if (low) scrollTo(0, document.documentElement.scrollHeight);
+  const last = s.chat.filter((x) => x.by !== s.uid).at(-1)?.at ?? 0;
+  if (!document.hidden && last > (s.couple.read?.[s.uid] ?? 0)) setTimeout(() => store.setCouple({ [`read.${s.uid}`]: last }));
+}
+document.addEventListener('visibilitychange', () => document.hidden || render());
 view.addEventListener('focusout', () => setTimeout(() => dirty && render()));
 addEventListener('hashchange', () => { document.activeElement?.blur?.(); render(true); scrollTo(0, 0); });
 
@@ -61,9 +77,71 @@ function clearError(form) {
   form.querySelectorAll('[aria-invalid]').forEach((i) => { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); });
 }
 const need = (d, ...rules) => { for (const [at, ok, msg] of rules) if (!ok) return { at, msg }; };
-const ERR = { 'permission-denied': '권한이 없어요. 이미 다른 사람이 쓰는 가계부이거나 코드가 맞지 않아요.', 'bad-code': '초대 코드가 맞지 않거나 기간이 지났어요. 새 코드를 받아주세요.', offline: '인터넷에 연결된 뒤 다시 눌러주세요.',
+const ERR = { 'permission-denied': '권한이 없어요. 이미 다른 사람이 쓰는 가계부이거나 코드가 맞지 않아요.', 'bad-photo': '이 사진은 열 수 없어요. 다른 사진을 골라주세요.', 'bad-code': '초대 코드가 맞지 않거나 기간이 지났어요. 새 코드를 받아주세요.', 'test-failed': '시험 결제를 보내지 못했어요. 주소를 새로 만들어 다시 해보세요.', offline: '인터넷에 연결된 뒤 다시 눌러주세요.',
   unavailable: '인터넷 연결을 확인해주세요.', 'auth/unauthorized-domain': '이 주소는 로그인 허용 목록에 없어요. Firebase 인증 설정에 추가해주세요.', 'auth/operation-not-allowed': 'Firebase 인증 설정에서 Google 로그인을 켜주세요.', 'auth/configuration-not-found': 'Firebase에서 인증을 먼저 시작해주세요.' };
 const fail = (e) => toast(ERR[e?.code] ?? ERR[e?.message] ?? `저장하거나 불러오지 못했어요 (${e?.code ?? '알 수 없는 오류'})`);
+
+// ---------- 사진 ----------
+// 무료 저장 공간에 오래 담기도록 긴 쪽 1280px, 300KB 아래로 줄인다.
+async function shrink(file) {
+  const url = URL.createObjectURL(file), im = new Image();
+  try { im.src = url; await im.decode(); } catch { throw new Error('bad-photo'); } finally { URL.revokeObjectURL(url); }
+  const cv = document.createElement('canvas');
+  for (let size = 1280, q = 0.8; ; q > 0.55 ? q -= 0.1 : size *= 0.8) {
+    const k = Math.min(1, size / Math.max(im.width, im.height));
+    cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+    const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(im, 0, 0, cv.width, cv.height);
+    const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', q));
+    if (!blob) throw new Error('bad-photo');
+    if (blob.size < 3e5) return blob;
+  }
+}
+const pid = () => `p${crypto.randomUUID()}`;
+const file = (k, t) => `<label class="pill file">${t}<input type="file" accept="image/*" data-photo="${k}"></label>`;
+let shot = null; // 기록 시트에서 고른 사진. 저장해야 올라간다.
+const slot = (id, t, sub) => `<div class="slot"><h3>${t}</h3><small>${sub}</small>${s.photos[id] ? v.photo(s, id, t) : ''}<div class="pills">${file(id, s.photos[id] ? '바꾸기' : '사진 고르기')}${s.photos[id] ? `<button type="button" class="pill" data-act="dropPhoto" data-id="${id}">빼기</button>` : ''}</div></div>`;
+const slots = () => slot(ui.month, `${Number(ui.month.slice(5))}월 사진`, '이야기, 달력, 추억의 이 달 첫머리에 걸려요') + slot('bg', '둘이 같이 쓰는 배경', '채팅 배경이 되고, 달 사진이 없는 달에도 걸려요');
+function refreshSlots() { const el = $('#slots'); if (el) el.innerHTML = slots(); }
+const photosSheet = () => openSheet('둘의 사진', `<small>누가 바꾸든 두 사람 화면이 같이 바뀌어요.</small><div id="slots">${slots()}</div>`, null, null);
+async function picked(input) {
+  const f = input.files[0], k = input.dataset.photo; if (!f) return;
+  const blob = await shrink(f); input.value = '';
+  if (k === 'tx') { shot = blob; const r = new FileReader(); r.onload = () => { const el = $('#shot'); if (el) el.innerHTML = `<img src="${r.result}" alt="고른 사진">`; }; r.readAsDataURL(blob); return; }
+  if (k === 'chat') { const id = pid(); await store.savePhoto(id, blob); return send('', id); }
+  await store.savePhoto(k, blob); toast('두 사람 화면에 걸었어요.');
+}
+function send(body, photo) { store.write([{ col: 'chat', data: { by: s.uid, at: Date.now(), text: body, ...(photo && { photo }) } }]); scrollTo(0, document.documentElement.scrollHeight); }
+
+// 한 달을 한 장으로. 나만 보기로 숨긴 기록은 절대 들어가지 않는다.
+async function drawCard(hide) {
+  const m = ui.month, r = c.memory(s.tx, m), cv = $('#cardout'), x = cv.getContext('2d'), n = Number(m.slice(5)), T = 'Jua, sans-serif';
+  const pics = c.txIn(s.tx, m).filter((t) => t.photo && !t.private && s.photos[t.photo]).sort((a, b) => a.date.localeCompare(b.date)).slice(-3), cov = v.coverOf(s, m);
+  const load = async (id) => { const i = new Image(); i.src = s.photos[id]; await i.decode(); return i; };
+  await document.fonts?.load(`80px Jua`, '우리가함께').catch(() => {});
+  const big = cov && await load(cov), small = await Promise.all(pics.map((t) => load(t.photo)));
+  const fit = (i, X, Y, W, H) => { const k = Math.max(W / i.width, H / i.height), w = W / k, h = H / k; x.drawImage(i, (i.width - w) / 2, (i.height - h) / 2, w, h, X, Y, W, H); };
+  const put = (t, X, Y, size, color = '#24262d', max = 960) => { x.fillStyle = color; x.font = `${size}px ${T}`; while (x.measureText(t).width > max && size > 24) x.font = `${size -= 2}px ${T}`; x.fillText(t, X, Y); };
+  x.fillStyle = '#fff'; x.fillRect(0, 0, 1080, 1350);
+  const H0 = small.length ? 640 : 860;
+  if (big) fit(big, 0, 0, 1080, H0); else ['#ff86a6', '#ffd84f', '#5cbcf5'].forEach((f, i) => { x.fillStyle = f; x.fillRect(i * 360, 0, 360, H0); });
+  small.forEach((im, i) => { const W = 300, X = 540 - (small.length * 324 - 24) / 2 + i * 324; x.fillStyle = '#fff'; x.fillRect(X - 10, H0 - 150, W + 20, 320); fit(im, X, H0 - 140, W, 300); });
+  const y = small.length ? H0 + 290 : H0 + 130;
+  put(`${n}월의 우리`, 60, y, 100);
+  const say = [r.days ? `함께 보낸 날 ${r.days}일` : `${n}월의 첫 추억을 기다려요`, r.place ? `${r.place}에 ${r.visits}번` : '', r.big ? `가장 기억에 남는 날, ${r.big.name}` : '', r.big?.note ? `“${r.big.note}”` : '', !hide && r.total ? `둘이 함께 쓴 돈 ${c.won(r.total)}` : ''].filter(Boolean);
+  say.forEach((t, i) => put(t, 60, y + 84 + i * 62, 46));
+  put('두주머니', 60, 1310, 34, '#5f636e');
+}
+function cardSheet() {
+  const off = c.txIn(s.tx, ui.month).some((t) => t.private);
+  openSheet(`${Number(ui.month.slice(5))}월 카드`, `<canvas id="cardout" width="1080" height="1350" role="img" aria-label="이 달의 사진과 기록을 모은 카드"></canvas>${check('hide', '금액 숨기기', off ? '나만 보기로 숨긴 기록은 들어가지 않아요' : '', true)}`, async () => {
+    const blob = await new Promise((r) => $('#cardout').toBlob(r, 'image/jpeg', 0.92)), f = new File([blob], `두주머니-${ui.month}.jpg`, { type: 'image/jpeg' });
+    if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] }).catch((e) => { if (e.name !== 'AbortError') throw e; });
+    else { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: f.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('카드 이미지를 저장했어요.'); }
+    return true;
+  }, '이미지로 내보내기');
+  $('[name=hide]', sheet).onchange = (e) => drawCard(e.target.checked).catch(fail);
+  return drawCard(true);
+}
 
 // ---------- 입력 시트 ----------
 function openSheet(title, body, submit, save = '저장하기') {
@@ -104,25 +182,76 @@ const IRR = ['경조사', '여행', '명절', '자동차', '세금', '병원', '
 const common = (t) => `${field('날짜', `<input type="date" name="date" value="${t.date}" required>`)}${seg('who', '누구를 위해 썼나요', people(), t.who)}<div data-payer>${seg('payer', '누가 냈나요', payers(), t.payer)}</div>${seg('pay', '무엇으로 냈나요', PAY, t.pay)}`;
 const defaultDate = () => (ui.month === c.monthOf(ui.today) ? ui.today : `${ui.month}-01`);
 
-function txSheet(t, type = t?.type) {
-  const isSide = !!v.SIDE[type], x = t ?? { date: defaultDate(), who: s.uid, payer: s.uid, pay: pref.get('pay') ?? 'credit', cat: '', name: '' };
-  openSheet(t ? '기록 고치기' : isSide ? '부수입 적기' : '비정기 지출 추가', `
+// 상대가 댓글을 달면 열어둔 시트에도 바로 보인다. 숨긴 기록에는 말을 걸 상대가 없다.
+const talkBlock = (t) => (t && !t.private && H().B ? `<div class="f"><span>한마디</span><div id="talk" data-id="${esc(t.id)}">${v.talk(s, t)}</div><div class="line"><input id="say" aria-label="댓글" placeholder="댓글 쓰기" maxlength="200" autocomplete="off"><button type="button" class="pill on" data-act="say" data-id="${esc(t.id)}">보내기</button></div></div>` : '');
+function refreshTalk() { const el = $('#talk'), t = el && find('tx', el.dataset.id); if (t) el.innerHTML = v.talk(s, t); }
+// 인증번호나 광고가 섞여 들어오면 보여주지 않고 바로 지운다.
+const junk = new Set();
+function dropJunk() {
+  const bad = s.inbox.filter((x) => !junk.has(x.id) && parsePay(x.text, ui.today).skip);
+  if (!bad.length) return;
+  bad.forEach((x) => junk.add(x.id));
+  setTimeout(() => store.write(bad.map((x) => ({ col: 'inbox', id: x.id }))));
+}
+
+function txSheet(t, type = t?.type, from) {
+  shot = null;
+  const isSide = !!v.SIDE[type], x = t ?? from?.data ?? { date: defaultDate(), who: s.uid, payer: s.uid, pay: pref.get('pay') ?? 'credit', cat: '', name: '' };
+  openSheet(t ? '기록' : from ? '결제 확인' : isSide ? '부수입 적기' : type === 'spend' ? '추억 남기기' : '비정기 지출 추가', `
+    ${isSide ? '' : `<div class="f"><div id="shot">${x.photo ? v.photo(s, x.photo, '기록 사진') : ''}</div><div class="pills">${file('tx', x.photo ? '사진 바꾸기' : '사진 넣기')}</div></div>`}
     ${isSide ? seg('type', '종류', Object.entries(v.SIDE), type) : ''}${text('name', '내용', x.name)}${money('amount', '금액', x.amount)}
     ${isSide ? `${field('날짜', `<input type="date" name="date" value="${x.date}">`)}${seg('who', '누구 돈인가요', people(), x.who)}`
-    : `${select('cat', '분류', type === 'irregular' ? IRR : CATS, x.cat || (type === 'irregular' ? IRR[0] : '기타'))}${common(x)}${type === 'spend' ? check('avoid', '아낄 수 있었어요', '이번 주에 줄일 수 있었던 돈으로 모아 보여줘요', x.avoid) : ''}`}
-    ${priv(x.private)}${del(t?.id)}`, (d) => {
+    : `${text('note', '오늘을 한 줄로 (없어도 돼요)', x.note ?? '', 'placeholder="비 피하려고 들어갔는데 인생 파스타"')}${select('cat', '분류', type === 'irregular' ? IRR : CATS, x.cat || (type === 'irregular' ? IRR[0] : '기타'))}${common(x)}${type === 'spend' ? check('avoid', '아낄 수 있었어요', '이번 주에 줄일 수 있었던 돈으로 모아 보여줘요', x.avoid) : ''}`}
+    ${priv(x.private)}${talkBlock(t)}${del(t?.id)}`, async (d) => {
     const amount = num(d.amount);
     const bad = need(d, ['name', d.name.trim(), '무엇인지 적어주세요.'], ['amount', amount, '금액을 넣어주세요.'], ['date', d.date, '날짜를 골라주세요.']);
     if (bad) return bad;
-    const { id, ...old } = t ?? {};
-    store.write([{ col: 'tx', id, data: { ...old, type: d.type ?? type, name: d.name.trim(), amount, date: d.date, year: d.date.slice(0, 4), cat: d.cat ?? '', payer: d.payer ?? d.who, pay: d.pay ?? 'etc', avoid: d.avoid === 'on', ...owner(d, t) } }]);
-    if (t && type === 'spend' && d.cat !== t.cat) learn({ [learnKey(d.name)]: d.cat });
+    const { id, ...old } = (t && find('tx', t.id)) ?? t ?? {}, own = owner(d, t), pic = shot ? old.photo ?? pid() : old.photo;
+    if (shot) await store.savePhoto(pic, shot, own);
+    else if (pic && !!old.private !== own.private) store.write([{ col: 'photos', id: pic, patch: own }]);
+    store.write([...(from?.ids ?? []).map((i) => ({ col: 'inbox', id: i })), { col: 'tx', id, data: { ...old, type: d.type ?? type, name: d.name.trim(), amount, date: d.date, year: d.date.slice(0, 4), cat: d.cat ?? '', payer: d.payer ?? d.who, pay: d.pay ?? 'etc', avoid: d.avoid === 'on', ...(d.note?.trim() || old.note ? { note: d.note?.trim() ?? '' } : {}), ...(pic && { photo: pic }), ...own } }]);
+    if ((t || from) && type === 'spend' && d.cat !== x.cat) learn({ [learnKey(d.name)]: d.cat });
     if (d.pay) pref.set('pay', d.pay);
   });
-  onDelete = () => store.write([{ col: 'tx', id: t.id, data: null }]);
-  syncForm();
+  onDelete = () => store.write(wipe(find('tx', t.id) ?? t));
+  syncForm(); wantPhotos();
 }
 const learn = (o) => store.setMe({ learned: { ...s.me.learned, ...o } });
+
+// 무엇이든 여기서 적는다. 결제 문자를 붙여넣으면 확인할 결제로 보낸다.
+function addSheet() {
+  const b = (act, val, t) => `<button type="button" class="pill" data-act="${act}" data-v="${val}">${t}</button>`;
+  openSheet('오늘은 뭐 했어요?', `<div class="pills" style="margin:0">${b('addTx', 'spend', '사진과 함께 남기기')}</div><label class="f"><span>여러 개를 한 번에 적거나 결제 문자를 붙여넣으세요</span><textarea id="draft" placeholder="점심 9000, 커피 4500&#10;택시 1만2천원">${esc(ui.draft)}</textarea></label>
+    ${ui.voice ? `<button type="button" class="pill" id="mic" data-act="voice">말로 적기</button>` : ''}<div class="f"><span>다른 것 적기</span><div class="pills">${b('addTx', 'irregular', '비정기 지출')}${b('addTx', 'side', '부수입')}${b('addEvent', ui.day ?? ui.today, '일정')}</div></div>`, async () => {
+    if (looksPay(ui.draft)) {
+      const texts = splitPays(ui.draft), ok = group(texts.map((text, i) => ({ id: i, text })), ui.today).filter((p) => !p.skip).length;
+      if (!ok) return toast('결제 문자가 아닌 것 같아요. "점심 9000"처럼 적어주세요.') ?? true;
+      await store.receive(texts); ui.draft = ''; ui.who = null; ui.search = false; ui.month = c.monthOf(ui.today); location.hash = 'home'; scrollTo(0, 0);
+      return { done: `결제 ${ok}건을 읽었어요. 누구 돈인지 골라주세요.` };
+    }
+    return splitSheet() ?? true;
+  }, '나눠서 적기');
+  if (!matchMedia('(pointer:coarse)').matches) $('#draft').focus();
+}
+
+function eventSheet(e, date = e?.date) {
+  const x = e ?? { title: '', time: '', who: 'joint' };
+  openSheet(e ? '일정 고치기' : '일정 넣기', `${text('title', '무슨 일정인가요', x.title)}<div class="two">${field('날짜', `<input type="date" name="date" value="${date}">`)}${field('시간 (없어도 돼요)', `<input type="time" name="time" value="${esc(x.time)}">`)}</div>${seg('who', '누구 일정인가요', people(), x.who)}${priv(x.private)}${del(e?.id)}`, (d) => {
+    const bad = need(d, ['title', d.title.trim(), '일정을 적어주세요.'], ['date', d.date, '날짜를 골라주세요.']);
+    if (bad) return bad;
+    store.write([{ col: 'events', id: e?.id, data: { title: d.title.trim(), date: d.date, time: d.time, ...owner(d, e) } }]);
+    ui.day = d.date;
+  });
+  onDelete = () => store.write([{ col: 'events', id: e.id, data: null }]);
+  syncForm();
+}
+
+function limitsSheet() {
+  const lim = s.couple.limits ?? {};
+  openSheet('분류별 한 달 한도', `<small>둘이 합친 지출 기준이에요. 비워두면 한도를 두지 않아요.</small><div class="two">${CATS.map((k, i) => money(`l${i}`, k, lim[k] || undefined)).join('')}</div>`, (d) => {
+    store.setCouple({ limits: Object.fromEntries(CATS.map((k, i) => [k, num(d[`l${i}`])]).filter((x) => x[1])) });
+  });
+}
 
 function splitSheet() {
   const items = parse(ui.draft);
@@ -140,7 +269,7 @@ function splitSheet() {
     });
     if (!ops.length) return { at: 'amount0', msg: '금액을 하나 이상 넣어주세요.' };
     store.write(ops); if (Object.keys(fixes).length) learn(fixes);
-    pref.set('pay', d.pay); ui.draft = ''; ui.who = d.who; ui.month = c.monthOf(d.date);
+    pref.set('pay', d.pay); ui.draft = ''; ui.who = null; ui.month = c.monthOf(d.date);
   }, '기록하기');
   syncForm();
 }
@@ -149,18 +278,18 @@ function plansSheet() {
   const h = H(), P = c.plansIn(s.plans, ui.month);
   openSheet(`${Number(ui.month.slice(5))}월 예산·고정비`, Object.entries(v.KINDS).map(([k, t]) => {
     const l = P.filter((p) => p.kind === k);
-    return `<div><div class="head" style="position:static"><h2>${t} <small>${c.man(c.sum(l))}</small></h2><button type="button" class="link" data-act="addPlan" data-v="${k}">추가하기</button></div>${l.length ? `<ul class="rows">${l.map((p) => `<li><button type="button" class="row" data-act="plan" data-id="${p.id}"><span>${esc(p.name)}<small>${esc(h.name(p.who))}${p.private ? ', 나만 보기' : ''}${p.end === p.start ? ', 이번 달만' : ''}</small></span><b>${c.won(p.amount)}</b></button></li>`).join('')}</ul>` : ''}</div>`;
+    return `<div><div class="head"><h2>${t} <small>${c.man(c.sum(l))}</small></h2><button type="button" class="link" data-act="addPlan" data-v="${k}">추가하기</button></div>${l.length ? `<ul class="list">${l.map((p) => `<li><button type="button" class="row" data-act="plan" data-id="${p.id}"><span>${esc(p.name)}<small>${esc(h.name(p.who))}${p.private ? ', 나만 보기' : ''}${p.end === p.start ? ', 이번 달만' : ''}</small></span><b>${c.won(p.amount)}</b></button></li>`).join('')}</ul>` : ''}</div>`;
   }).join(''), null, '');
 }
 function planSheet(p, kind = p?.kind) {
   const x = p ?? { name: { income: '월급', saving: '적금', fixed: '', budget: '생활비·용돈' }[kind], who: s.uid, payer: s.uid };
   openSheet(`${v.KINDS[kind]} ${p ? '고치기' : '추가'}`, `${text('name', '이름', x.name)}${money('amount', '한 달 금액', x.amount)}${seg('who', '누구 것인가요', people(), x.who)}
-    ${kind === 'fixed' ? `<div data-payer>${seg('payer', '누가 내나요', payers(), x.payer)}</div>` : ''}
+    ${kind === 'fixed' ? `<div data-payer>${seg('payer', '누가 내나요', payers(), x.payer)}</div>${field('매달 며칠에 나가나요 (없어도 돼요)', `<input class="num" name="day" type="number" min="1" max="31" inputmode="numeric" value="${x.day ?? ''}">`)}` : ''}
     ${seg('once', '언제까지 적용할까요', [['no', '이번 달부터 계속'], ['yes', '이번 달만']], p && p.start === p.end ? 'yes' : 'no')}${priv(x.private)}${del(p?.id)}`, (d) => {
     const amount = num(d.amount), once = d.once === 'yes';
-    const bad = need(d, ['name', d.name.trim(), '이름을 적어주세요.'], ['amount', amount, '금액을 넣어주세요.']);
+    const bad = need(d, ['name', d.name.trim(), '이름을 적어주세요.'], ['amount', amount, '금액을 넣어주세요.'], ['day', !d.day || (d.day >= 1 && d.day <= 31), '1에서 31 사이로 넣어주세요.']);
     if (bad) return bad;
-    const data = { kind, name: d.name.trim(), amount, payer: d.payer ?? d.who, ...owner(d, p) };
+    const data = { kind, name: d.name.trim(), amount, day: Number(d.day) || null, payer: d.payer ?? d.who, ...owner(d, p) };
     const ops = p ? c.editPlan(p, ui.month, data, once) : [{ data: { ...data, start: ui.month, end: once ? ui.month : null } }];
     // 숨김으로 바꾸면 잘라낸 지난달 기록도 함께 숨긴다. 공개로 바꿀 때는 지난 기록을 그대로 둔다.
     if (p && data.private) ops.forEach((o) => o.data && Object.assign(o.data, { private: true, by: s.uid, who: s.uid, payer: s.uid }));
@@ -187,9 +316,9 @@ function assetSheet(a) {
 function closeSheet() {
   const h = H(), m = ui.month, cl = s.closes[m], r = c.summary(s.tx, s.plans, m, true), ratio = cl?.ratio ?? s.couple.ratio;
   const t = h.B && c.settle(s.tx, s.plans, m, [h.A, h.B], ratio), li = (n, x) => `<li class="row"><span>${n}</span><b>${c.won(x)}</b></li>`;
-  openSheet(`${Number(m.slice(5))}월 정산`, `<ul class="rows">${li('수입', r.income)}${li('저축', -r.saving)}${li('고정비', -r.fixed)}${li('실제로 쓴 변동비', -r.spent)}${li('비정기 지출', -r.irregular)}</ul>
-    <div class="note"><small>실제로 남은 돈</small><h1 class="${r.left < 0 ? 'bad' : ''}">${c.won(r.left)}</h1>${r.budget ? `<small>${r.spent > r.budget ? `예산보다 ${c.won(r.spent - r.budget)} 더 썼어요` : `예산에서 ${c.won(r.budget - r.spent)} 아꼈어요`}</small>` : ''}</div>
-    ${t ? `<div class="transfer"><span><small>공동 비용 ${c.won(t.joint)}, ${esc(h.name(h.A))} ${ratio}% / ${esc(h.name(h.B))} ${100 - ratio}%</small><b>${t.amount ? `${esc(h.name(t.from))}님이 ${esc(h.name(t.to))}님에게 ${c.won(t.amount)}` : '서로 보낼 돈이 없어요'}</b></span></div>${t.amount ? check('sent', '송금했어요', '', cl?.sent) : ''}` : ''}
+  openSheet(`${Number(m.slice(5))}월 정산`, `<ul class="list">${li('수입', r.income)}${li('저축', -r.saving)}${li('고정비', -r.fixed)}${li('실제로 쓴 변동비', -r.spent)}${li('비정기 지출', -r.irregular)}</ul>
+    <div><h2>실제로 남은 돈 <mark>${c.won(r.left)}</mark></h2>${r.budget ? `<small>${r.spent > r.budget ? `예산보다 ${c.won(r.spent - r.budget)} 더 썼어요` : `예산에서 ${c.won(r.budget - r.spent)} 아꼈어요`}</small>` : ''}</div>
+    ${t ? `<div><h2>${t.amount ? `${esc(h.name(t.from))}님이 ${esc(h.name(t.to))}님에게 <mark>${c.won(t.amount)}</mark>` : '서로 보낼 돈이 없어요'}</h2><small>공동 비용 ${c.won(t.joint)}을 ${esc(h.name(h.A))} ${ratio}%, ${esc(h.name(h.B))} ${100 - ratio}%로 나눴어요</small></div>${t.amount ? check('sent', '송금했어요', '', cl?.sent) : ''}` : ''}
     ${cl ? '<button type="button" class="danger" data-act="reopen">정산 취소하기</button>' : '<small>정산하면 이 달의 분담 비율이 고정돼요. 기록은 나중에도 고칠 수 있어요.</small>'}`, (d) => {
     store.write([{ col: 'closes', id: m, data: { ratio, sent: d.sent === 'on', by: s.uid, date: cl?.date ?? ui.today } }]);
   }, cl ? '저장하기' : '정산 마치기');
@@ -218,19 +347,24 @@ function csv() {
 function voice() {
   if (rec) return rec.stop();
   rec = new Speech(); rec.lang = 'ko-KR'; rec.continuous = true;
-  rec.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) ui.draft = `${ui.draft} ${e.results[i][0].transcript}`.trim(); render(true); };
+  rec.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) ui.draft = `${ui.draft} ${e.results[i][0].transcript}`.trim(); const el = $('#draft'); if (el) el.value = ui.draft; };
   rec.onerror = (e) => { if (e.error !== 'no-speech' && e.error !== 'aborted') toast('마이크를 쓸 수 없어요. 키보드의 마이크 버튼으로 말해보세요.'); };
-  rec.onend = () => { rec = null; ui.listening = false; render(true); };
-  try { rec.start(); ui.listening = true; } catch { rec = null; toast('마이크를 쓸 수 없어요. 키보드의 마이크 버튼으로 말해보세요.'); }
+  rec.onend = () => { rec = null; const el = $('#mic'); if (el) el.textContent = '말로 적기'; };
+  try { rec.start(); $('#mic').textContent = '듣는 중, 누르면 끝'; } catch { rec = null; toast('마이크를 쓸 수 없어요. 키보드의 마이크 버튼으로 말해보세요.'); }
 }
 
 // ---------- 누르기 ----------
 const find = (k, id) => s[k].find((x) => x.id === id);
 // 서버 응답을 기다리지 않고 바로 계산에 쓰도록 화면 쪽 값을 먼저 바꾼다.
+const wipe = (t) => [{ col: 'tx', id: t.id, data: null }, ...(t.photo ? [{ col: 'photos', id: t.photo, data: null }] : [])];
+const pending = (b) => group(s.inbox, ui.today).find((p) => p.ids.join(',') === b.dataset.id);
+const drop = (p) => p.ids.map((id) => ({ col: 'inbox', id }));
 const setTax = (patch) => { s.me = { ...s.me, tax: { ...s.me.tax, [ui.taxYear]: { ...s.me.tax?.[ui.taxYear], ...patch } } }; store.setMe({ tax: s.me.tax }); };
 const acts = {
   month: (b) => { ui.month = c.addMonth(ui.month, Number(b.dataset.v)); render(true); },
-  who: (b) => { ui.who = b.dataset.v; render(true); },
+  who: (b) => { ui.who = ui.who === b.dataset.v ? null : b.dataset.v; render(true); },
+  day: (b) => { ui.day = b.dataset.v; render(true); },
+  find: () => { ui.search = !ui.search; ui.q = ''; render(true); $('#q')?.focus(); },
   owner: (b) => { ui.owner = b.dataset.v; render(true); },
   taxYear: (b) => { ui.taxYear = Number(b.dataset.v); render(true); },
   taxFill: () => {
@@ -241,7 +375,35 @@ const acts = {
     }
     setTax(patch); toast('앱에 적은 카드값을 넣었어요.');
   },
-  tx: (b) => txSheet(find('tx', b.dataset.id)), addTx: (b) => txSheet(null, b.dataset.v), split: splitSheet, voice,
+  photos: photosSheet, card: cardSheet,
+  dropPhoto: (b) => { store.write([{ col: 'photos', id: b.dataset.id, data: null }]); },
+  unsend: (b) => { const x = find('chat', b.dataset.id); store.write([{ col: 'chat', id: x.id, data: null }, ...(x.photo ? [{ col: 'photos', id: x.photo, data: null }] : [])]); },
+  add: addSheet, limits: limitsSheet, event: (b) => eventSheet(find('events', b.dataset.id)), addEvent: (b) => eventSheet(null, b.dataset.v),
+  react: (b) => { const t = find('tx', b.dataset.id); store.write([{ col: 'tx', id: t.id, patch: { [`react.${s.uid}`]: t.react?.[s.uid] === b.dataset.v ? '' : b.dataset.v } }]); },
+  say: (b) => {
+    const el = $('#say'), body = el.value.trim(); if (!body) return el.focus();
+    store.write([{ col: 'tx', id: b.dataset.id, comment: { by: s.uid, text: body, at: Date.now() } }]); el.value = '';
+  },
+  inSave: (b) => {
+    const p = pending(b); if (!p) return;
+    store.write([...drop(p), { col: 'tx', data: { type: 'spend', name: p.name, amount: p.amount, cat: categorize(p.name, s.me.learned), date: p.date, year: p.date.slice(0, 4), who: b.dataset.v, payer: s.uid, pay: p.pay, avoid: false, private: false, by: s.uid } }]);
+    toast(`${p.name} ${c.won(p.amount)}, 저장했어요.`);
+  },
+  inEdit: (b) => { const p = pending(b); if (p) txSheet(null, 'spend', { ids: p.ids, data: { name: p.name, amount: p.amount || undefined, cat: categorize(p.name, s.me.learned), date: p.date, who: s.uid, payer: s.uid, pay: p.pay } }); },
+  inDrop: (b) => { const p = pending(b); if (p) store.write(drop(p)); },
+  inCancel: (b) => { const p = pending(b), t = p && v.cancelled(s, p); if (t) { store.write([...drop(p), ...wipe(t)]); toast('취소된 결제를 지웠어요.'); } },
+  newInbox: async (b) => {
+    if (ui.url && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = '한 번 더 누르면 예전 주소는 못 써요'; return; }
+    await store.newInbox(); toast('주소를 만들었어요.');
+  },
+  copyUrl: async () => { await navigator.clipboard.writeText(ui.url); toast('주소를 복사했어요.'); },
+  testPay: async () => {
+    const sample = `[Web발신]\n시험카드 승인 1,000원 ${ui.today.slice(5).replace('-', '/')} 12:00 시험 결제`;
+    if (ui.demo) await store.receive([sample]);
+    else { const r = await fetch(ui.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { text: { stringValue: sample } } }) }); if (!r.ok) throw new Error('test-failed'); }
+    ui.month = c.monthOf(ui.today); ui.who = null; location.hash = 'home'; toast('시험 결제가 들어왔어요. 확인하고 빼주세요.');
+  },
+  tx: (b) => txSheet(find('tx', b.dataset.id)), addTx: (b) => txSheet(null, b.dataset.v), voice,
   plans: plansSheet, plan: (b) => planSheet(find('plans', b.dataset.id)), addPlan: (b) => planSheet(null, b.dataset.v),
   asset: (b) => assetSheet(find('assets', b.dataset.id)), addAsset: () => assetSheet(null),
   close: closeSheet, reopen: () => { store.write([{ col: 'closes', id: ui.month, data: null }]); shut(); toast('정산을 취소했어요.'); },
@@ -252,7 +414,7 @@ const acts = {
   },
   invite: async () => {
     const code = await store.invite(), link = `${location.origin}/#join-${code}`;
-    openSheet('초대 코드', `<div class="note" style="text-align:center"><h1 style="letter-spacing:.08em">${code}</h1><small>7일 안에 상대방이 로그인한 뒤 넣으면 돼요</small></div><small>상대방 한 명만 들어올 수 있어요. 다른 사람에게는 보내지 마세요.</small>`, async () => {
+    openSheet('초대 코드', `<p class="codebox">${code}</p><small>7일 안에 상대방이 로그인한 뒤 넣으면 돼요. 상대방 한 명만 들어올 수 있어요. 다른 사람에게는 보내지 마세요.</small>`, async () => {
       if (navigator.share) await navigator.share({ text: `두주머니 초대 코드: ${code}`, url: link }).catch(() => {});
       else { await navigator.clipboard.writeText(link); toast('초대 링크를 복사했어요.'); }
       return true;
@@ -267,10 +429,12 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   try { await acts[b.dataset.act](b); } catch (err) { console.error(err); fail(err); }
 });
+document.addEventListener('change', (e) => { if (e.target.dataset.photo) picked(e.target).catch((err) => { console.error(err); fail(err); }); });
 document.addEventListener('input', (e) => {
   const t = e.target;
   if (t.hasAttribute('aria-invalid')) clearError(t.form);
   if (t.id === 'draft') ui.draft = t.value;
+  if (t.id === 'q') { ui.q = t.value; $('#found').innerHTML = v.found(s, ui); }
   if ('money' in t.dataset) {
     const end = t.value.length - t.selectionStart;
     t.value = t.value.replace(/\D/g, '') ? num(t.value).toLocaleString('ko-KR') : '';
@@ -284,7 +448,9 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (document.activeElement?.id === 'say') return $('[data-act=say]').click(); // 댓글 칸의 엔터는 보내기
   const f = e.target, d = Object.fromEntries(new FormData(f)), btn = $('.btn:not([type=button])', f);
+  if (f.dataset.form === 'chat') { if (d.text.trim()) { send(d.text.trim()); $('#msg').value = ''; } return $('#msg').focus(); }
   btn.disabled = true;
   try {
     if (f.dataset.form === 'join') {
@@ -298,7 +464,7 @@ document.addEventListener('submit', async (e) => {
     if (r?.msg) return showError(f, r);
     if (r === true) return;
     if (typeof r === 'function') return setTimeout(() => { r(); toast('저장했어요.'); });
-    shut(); toast('저장했어요.'); render(true);
+    shut(); toast(r?.done ?? '저장했어요.'); render(true);
   } catch (err) { console.error(err); fail(err); } finally { btn.disabled = false; }
 });
 

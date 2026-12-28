@@ -65,3 +65,23 @@ test('금액 표기', () => {
   assert.equal(c.man(-1800000), '-180만원');
   assert.equal(c.man(9999), '9,999원');
 });
+test('매달 나가는 날은 짧은 달에 맞춘다', () => {
+  const p = { kind: 'fixed', day: 31, amount: 1, start: '2026-01', end: null };
+  assert.equal(c.bills([p], '2027-02')[0].date, '2027-02-28');
+  assert.equal(c.bills([{ ...p, day: null }, { ...p, kind: 'income' }], '2027-02').length, 0);
+});
+test('일주일 안의 일정과 나갈 돈을 날짜순으로 모은다', () => {
+  const plans = [{ kind: 'fixed', day: 2, amount: 1, name: '월세', start: '2026-01', end: null }];
+  const r = c.upcoming(plans, [{ date: '2026-12-29', title: '영화' }, { date: '2026-12-20', title: '지난 것' }, { date: '2027-01-10', title: '먼 것' }], '2026-12-28');
+  assert.deepEqual(r.map((x) => [x.date, x.title ?? x.name]), [['2026-12-29', '영화'], ['2027-01-02', '월세']]);
+});
+test('추억: 함께 쓴 공개 기록만 센다', () => {
+  const t = (date, name, amount, o = {}) => ({ type: 'spend', date, name, amount, who: 'joint', ...o });
+  const l = [t('2026-12-01', '카페', 5000), t('2026-12-01', '카페', 3000), t('2026-12-05', '카페', 6000), t('2026-12-07', '스키장', 90000), t('2026-12-08', '몰래 산 선물', 200000, { who: 'a', private: true }), t('2026-11-28', '바다', 1, { note: '추웠다' }), t('2025-12-28', '첫눈', 1, { photo: 'p' }), t('2026-11-28', '버스', 1)];
+  const r = c.memory(l, '2026-12');
+  assert.deepEqual([r.days, r.total, r.big.name, r.place, r.visits], [3, 104000, '스키장', '카페', 2]);
+  assert.equal(c.memory([...l, t('2026-12-03', '붕어빵', 2000, { react: { b: '최고' } })], '2026-12').big.name, '붕어빵');
+  assert.deepEqual(['장보기', '붕어빵', 'KTX'].map(c.ieyo), ['예요', '이에요', '이에요']);
+  assert.equal(c.memory(l, '2026-01').big, null);
+  assert.deepEqual(c.onThisDay(l, '2026-12-28').map((x) => x.t.name), ['첫눈', '바다']);
+});

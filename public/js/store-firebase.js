@@ -13,15 +13,17 @@ export function firebaseStore(config, emit, onError) {
     fb.connectFirestoreEmulator(db, '127.0.0.1', 8080);
   }
 
-  const s = { phase: 'loading', uid: null, couple: null, me: {}, tx: [], plans: [], assets: [], closes: {} };
-  let subs = [], buckets = {}, years = new Set(), cid = null, shown = null, entering = false;
+  const s = { phase: 'loading', uid: null, couple: null, me: {}, tx: [], plans: [], assets: [], events: [], inbox: [], chat: [], photos: {}, closes: {} };
+  let subs = [], buckets = {}, years = new Set(), cid = null, shown = null, entering = false, box = null, boxStop = null, asked = new Set(), tick = 0;
   const fail = (e) => { console.error(e); onError(e); };
   const cref = (...p) => fb.doc(db, 'couples', cid, ...p);
 
   function stop() {
     subs.forEach((f) => f());
-    subs = []; buckets = {}; years = new Set(); cid = null;
-    Object.assign(s, { couple: null, me: {}, tx: [], plans: [], assets: [], closes: {} });
+    boxStop?.(); boxStop = null; box = null;
+    subs = []; buckets = {}; years = new Set(); asked = new Set(); cid = null;
+    Object.values(s.photos).forEach((u) => u && URL.revokeObjectURL(u));
+    Object.assign(s, { couple: null, me: {}, tx: [], plans: [], assets: [], events: [], inbox: [], chat: [], photos: {}, closes: {} });
   }
 
   // 규칙이 막은 항목이 섞이면 조회 전체가 거부되므로 공개/내 비공개를 따로 듣는다.
@@ -37,15 +39,24 @@ export function firebaseStore(config, emit, onError) {
       }, fail));
     }
   }
+  function openBox(token) {
+    boxStop?.(); box = token; s.inbox = [];
+    boxStop = token ? fb.onSnapshot(fb.collection(db, 'inbox', token, 'items'), (q) => {
+      s.inbox = q.docs.map((d) => ({ id: d.id, text: d.data().text })); emit(s);
+    }, fail) : null;
+  }
   function open(id) {
     cid = id;
     subs.push(fb.onSnapshot(cref(), (d) => {
       if (!d.exists()) return;
       s.couple = { ...d.data(), id }; s.phase = 'ready'; emit(s);
     }, fail));
-    listen('plans'); listen('assets');
+    listen('plans'); listen('assets'); listen('events');
     subs.push(fb.onSnapshot(fb.collection(db, 'couples', id, 'closes'), (q) => {
       s.closes = Object.fromEntries(q.docs.map((d) => [d.id, d.data()])); emit(s);
+    }, fail));
+    subs.push(fb.onSnapshot(fb.query(fb.collection(db, 'couples', id, 'chat'), fb.orderBy('at', 'desc'), fb.limit(100)), (q) => {
+      s.chat = q.docs.map((d) => ({ ...d.data(), id: d.id })).reverse(); emit(s);
     }, fail));
     if (shown) api.needYears(shown);
   }
@@ -59,6 +70,7 @@ export function firebaseStore(config, emit, onError) {
     if (!user) return;
     subs.push(fb.onSnapshot(fb.doc(db, 'users', user.uid), (d) => {
       s.me = d.data() ?? {};
+      if ((s.me.inbox ?? null) !== box) openBox(s.me.inbox ?? null);
       if (s.me.coupleId && !cid && !entering) open(s.me.coupleId);
       // 오프라인 캐시가 비어 있을 때 "처음 온 사람"으로 착각하지 않게 서버 응답만 믿는다.
       if (!s.me.coupleId && !d.metadata.fromCache) s.phase = 'noCouple';
@@ -118,13 +130,46 @@ export function firebaseStore(config, emit, onError) {
       if (!cid) return;
       for (const y of list) if (!years.has(y)) { years.add(y); listen('tx', fb.where('year', '==', y)); }
     },
+    // 화면에 나온 사진만 하나씩 받는다. 받은 사진은 기기에 남아 다시 내려받지 않는다.
+    needPhotos(ids) {
+      if (!cid) return;
+      for (const id of ids) if (!asked.has(id)) {
+        asked.add(id);
+        subs.push(fb.onSnapshot(cref('photos', id), (d) => {
+          if (s.photos[id]) URL.revokeObjectURL(s.photos[id]);
+          s.photos[id] = d.exists() ? URL.createObjectURL(new Blob([d.data().data.toUint8Array()], { type: 'image/jpeg' })) : null;
+          clearTimeout(tick); tick = setTimeout(() => emit(s), 30);
+        }, (e) => { asked.delete(id); s.photos[id] = null; if (e.code !== 'permission-denied') fail(e); }));
+      }
+    },
+    async savePhoto(id, blob, meta) {
+      const data = fb.Bytes.fromUint8Array(new Uint8Array(await blob.arrayBuffer()));
+      fb.setDoc(cref('photos', id), { data, private: false, by: s.uid, who: 'joint', ...meta }).catch(fail);
+    },
     // 오프라인에서는 서버 응답이 늦게 오므로 기다리지 않는다. 화면은 바로 바뀐다.
     write(ops) {
       const b = fb.writeBatch(db);
-      for (const { col, id, data } of ops) {
+      for (const { col, id, data, patch, comment } of ops) {
+        if (col === 'inbox') { b.delete(fb.doc(db, 'inbox', box, 'items', id)); continue; }
+        if (patch) { b.update(cref(col, id), patch); continue; }
+        if (comment) { b.update(cref(col, id), { comments: fb.arrayUnion(comment) }); continue; }
         const ref = id ? cref(col, id) : fb.doc(fb.collection(db, 'couples', cid, col));
         if (data) b.set(ref, JSON.parse(JSON.stringify(data))); else b.delete(ref);
       }
+      b.commit().catch(fail);
+    },
+    // 새 주소를 만들면 예전 주소로는 더 들어오지 못한다.
+    async newInbox() {
+      const token = [...Array(4)].map(newCode).join(''), old = box;
+      await fb.setDoc(fb.doc(db, 'inbox', token), { uid: s.uid });
+      await fb.setDoc(fb.doc(db, 'users', s.uid), { inbox: token }, { merge: true });
+      if (old) await fb.deleteDoc(fb.doc(db, 'inbox', old));
+    },
+    inboxUrl: () => box && `${local ? 'http://127.0.0.1:8080' : 'https://firestore.googleapis.com'}/v1/projects/${config.projectId}/databases/(default)/documents/inbox/${box}/items`,
+    async receive(texts) {
+      if (!box) await api.newInbox();
+      const b = fb.writeBatch(db);
+      for (const text of texts) b.set(fb.doc(fb.collection(db, 'inbox', s.me.inbox ?? box, 'items')), { text: text.slice(0, 1000) });
       b.commit().catch(fail);
     },
     setCouple(patch) { fb.updateDoc(cref(), patch).catch(fail); },

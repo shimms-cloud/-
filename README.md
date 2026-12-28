@@ -1,6 +1,6 @@
 # 두주머니
 
-두 사람이 함께 쓰는 가계부·자산 앱. HTML/JS와 Firebase로 동작하고 빌드 과정이 없다.
+둘이 함께 쓴 하루를 사진과 한 줄로 남기는 커플 가계부. HTML/JS와 Firebase로 동작하고 빌드 과정이 없다.
 설계는 [docs/superpowers/specs](docs/superpowers/specs/2026-12-28-couple-money-app-design.md)에 있다.
 
 ## 처음 설치하기
@@ -26,6 +26,8 @@
 
 ## 알아둘 점
 
+- 사진은 300KB 아래로 줄여 Firestore에 담는다. Firebase의 파일 저장소(Storage)는 유료 요금제에서만 쓸 수 있어서 쓰지 않는다. 무료 1GB에 줄어든 사진 약 3천 장이 들어간다.
+- 결제 자동 인식은 앱의 **더보기 → 결제 자동 인식**에서 각자 주소를 만들고, 휴대폰 자동화(아이폰 단축어, 갤럭시 MacroDroid)에 넣는다.
 - "나만 보기"는 `firestore.rules`가 서버에서 막는다. 단, Firebase 프로젝트 관리자는 콘솔에서 모든 데이터를 볼 수 있다.
 - 연말정산은 카드 공제만 넣은 추정치다. 세법이 바뀌면 `public/js/tax.js`의 `RULES`를 고친다.
 
@@ -33,7 +35,7 @@
 
 ```sh
 npm install
-npm test            # 계산, 문장 읽기, 세금
+npm test            # 계산, 문장과 결제 문자 읽기, 세금
 npm run test:rules  # 보안 규칙 (Java 25 이상 필요)
 npm run vendor      # Firebase SDK 버전을 올렸을 때만
 ```

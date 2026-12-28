@@ -23,6 +23,21 @@ service cloud.firestore {
         && request.resource.data.expires < request.time + duration.value(8, 'd');
     }
 
+    // 휴대폰 자동화가 로그인 없이 결제 문자를 넣는 우편함. 40자리 주소를 아는 쪽은 넣기만 하고, 읽기는 주인만 한다.
+    match /inbox/{token} {
+      function mine() { return request.auth != null && get(/databases/$(db)/documents/inbox/$(token)).data.uid == uid(); }
+      allow create: if request.auth != null && token.size() == 40 && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == uid();
+      allow get, delete: if request.auth != null && resource.data.uid == uid();
+      match /items/{item} {
+        allow create: if exists(/databases/$(db)/documents/inbox/$(token))
+          && request.resource.data.keys().hasOnly(['text'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000;
+        allow read, delete: if mine();
+      }
+    }
+
     match /couples/{id} {
       allow get: if request.auth != null && uid() in resource.data.members;
 
@@ -33,8 +48,10 @@ service cloud.firestore {
 
       // 이름과 분담 비율 수정
       allow update: if request.auth != null && uid() in resource.data.members
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'ratio'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'ratio', 'limits', 'read'])
+        && request.resource.data.get('read', {}) is map
         && request.resource.data.names is map
+        && request.resource.data.get('limits', {}) is map
         && request.resource.data.ratio is number
         && request.resource.data.ratio >= 0 && request.resource.data.ratio <= 100;
 
@@ -56,8 +73,29 @@ service cloud.firestore {
         allow read, write: if member(id);
       }
 
+      match /chat/{msg} {
+        allow read: if member(id);
+        allow create: if member(id) && request.resource.data.keys().hasOnly(['by', 'at', 'text', 'photo'])
+          && request.resource.data.by == uid() && request.resource.data.at is number
+          && request.resource.data.text is string && request.resource.data.text.size() <= 1000;
+        allow delete: if member(id) && resource.data.by == uid();
+      }
+
+      // 사진은 유료 저장소 대신 줄여서 문서에 담는다. 기록을 숨기면 그 사진도 같이 숨는다.
+      match /photos/{photo} {
+        function seen(d) { return d.private == false || d.by == uid(); }
+        function fits(d) {
+          return d.keys().hasOnly(['data', 'private', 'by', 'who']) && d.data is bytes && d.data.size() <= 500000
+            && d.private is bool && d.by is string && (d.private == false || (d.by == uid() && d.who == uid()));
+        }
+        allow get: if member(id) && (resource == null || seen(resource.data));
+        allow delete: if member(id) && seen(resource.data);
+        allow create: if member(id) && fits(request.resource.data);
+        allow update: if member(id) && seen(resource.data) && fits(request.resource.data);
+      }
+
       match /{kind}/{item} {
-        function known() { return kind in ['tx', 'plans', 'assets']; }
+        function known() { return kind in ['tx', 'plans', 'assets', 'events']; }
         function visible(d) { return d.private == false || d.by == uid(); }
         function valid(d) {
           return d.private is bool && d.by is string && d.who is string

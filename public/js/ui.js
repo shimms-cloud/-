@@ -1,40 +1,29 @@
 import { lastMonths } from './calc.js';
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-const lens = (r, R, d) => {
-  if (d >= r + R) return 0;
-  if (d <= Math.abs(r - R)) return Math.PI * Math.min(r, R) ** 2;
-  const a = Math.acos((d * d + r * r - R * R) / (2 * d * r)), b = Math.acos((d * d + R * R - r * r) / (2 * d * R));
-  return r * r * (a - Math.sin(2 * a) / 2) + R * R * (b - Math.sin(2 * b) / 2);
-};
-// 원 넓이 = 각자 쓴 돈 + 공동, 겹친 넓이 = 공동. 셋의 비율이 실제 금액과 같다.
-export function venn(a, b, j) {
-  const none = a + b + j <= 0; // 쓴 돈이 없으면 흐린 밑그림만 보여준다
-  if (none) [a, b, j] = [3, 3, 1.4];
-  const r = Math.sqrt((a + j) / Math.PI) || 0.001, R = Math.sqrt((b + j) / Math.PI) || 0.001;
-  let lo = Math.abs(r - R), hi = r + R;
-  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (lens(r, R, m) > j) lo = m; else hi = m; }
-  const gap = j ? 0 : 0.06 * (r + R), d = hi + gap;
-  const x0 = Math.min(-r, d - R), x1 = Math.max(r, d + R), h = Math.max(r, R);
-  return `<svg viewBox="${x0} ${-h} ${x1 - x0} ${2 * h}" style="max-height:190px${none ? ';opacity:.3' : ''}" aria-hidden="true"><defs><clipPath id="vc"><circle r="${r}"/></clipPath></defs>
-    <circle r="${r}" fill="var(--a)"/><circle cx="${d}" r="${R}" fill="var(--b)"/>${j ? `<circle cx="${d}" r="${R}" fill="var(--j)" clip-path="url(#vc)"/>` : ''}</svg>`;
-}
-
-export function line(points, months, label) {
-  const W = 340, H = 150, lo = Math.min(...points), hi = Math.max(...points), span = hi - lo || 1;
-  const x = (i) => 22 + (i * (W - 44)) / (points.length - 1), y = (v) => 112 - ((v - lo) / span) * 78;
-  const last = points.length - 1;
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(months.map((m, i) => `${m} ${label(points[i])}`).join(', '))}" style="width:100%;display:block">
-    <polyline points="${points.map((v, i) => `${x(i)},${y(v)}`).join(' ')}" fill="none" stroke="var(--b)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-    ${points.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="${i === last ? 6 : 3.5}" fill="var(--b)"/><text x="${x(i)}" y="140" text-anchor="middle">${Number(months[i].slice(5))}월</text>`).join('')}
-    <text x="${x(0) - 14}" y="${y(points[0]) - 12}">${label(points[0])}</text><text x="${x(last) + 14}" y="${y(points[last]) - 14}" text-anchor="end" style="fill:var(--ink);font-weight:700">${label(points[last])}</text></svg>`;
-}
-export const six = (m) => lastMonths(m, 6);
-
-export const bar = (parts) => `<div class="bar" aria-hidden="true">${parts.filter((p) => p[0] > 0).map(([v, c]) => `<i style="flex:${v} 0 0;--c:${c}"></i>`).join('')}</div>`;
-
 const P = {
-  home: 'M4 11l8-7 8 7v9h-6v-6h-4v6H4z', log: 'M5 4h14v16l-3-2-4 2-4-2-3 2zM9 9h6M9 13h6',
-  side: 'M4 19h16M7 15v-4M12 15V6M17 15V9', assets: 'M4 7h16v12H4zM4 7l3-3h10M15 13h2', more: 'M5 7h14M5 12h14M5 17h14', prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7',
+  home: 'M5 4h14v11a7 7 0 0 1-14 0zM5 8.5h14', chat: 'M4 5h16v11H11l-5 4v-4H4z', memory: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01', cal: 'M4 6h16v14H4zM4 10.5h16M8 3.5v4M16 3.5v4', money: 'M4 20h16M6 20v-6h4v6M10 20V9h4v11M14 20V4h4v16',
+  plus: 'M12 5v14M5 12h14', gear: 'M5 7h14M5 12h14M5 17h14', find: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20', prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7',
 };
 export const icon = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[k]}"/></svg>`;
+
+// 주머니. 지폐는 남은 예산만큼 위로 나와 있다.
+export const pocket = (cls, left, body, attr = '') => `<button class="pocket ${cls}" style="--left:${Math.round(Math.max(0, Math.min(1, left)) * 100) / 100}" ${attr}>
+  <span class="bills" aria-hidden="true"><i></i><i></i></span><span class="cloth">${body}</span></button>`;
+
+// 위에서부터 쌓은 띠. 높이가 금액에 비례하고, 작은 띠도 글자는 보인다.
+export const stack = (parts) => {
+  const total = parts.reduce((s, p) => s + p.v, 0) || 1;
+  return `<ul class="stack">${parts.filter((p) => p.v > 0).map((p) => `<li style="--c:${p.c};--h:${(p.v / total).toFixed(3)}"><span>${p.t}</span><b>${p.r}</b></li>`).join('')}</ul>`;
+};
+
+export function area(points, months, label) {
+  const W = 360, H = 170, lo = Math.min(...points), hi = Math.max(...points), span = hi - lo || 1, last = points.length - 1;
+  const x = (i) => 14 + (i * (W - 28)) / last, y = (v) => 118 - ((v - lo) / span) * 72;
+  const top = points.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(months.map((m, i) => `${m} ${label(points[i])}`).join(', '))}"><polygon points="${x(0)},142 ${top} ${x(last)},142" fill="var(--j)"/>
+    <polyline points="${top}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(last)}" cy="${y(points[last])}" r="6" fill="var(--a)" stroke="var(--ink)" stroke-width="2.5"/>
+    ${months.map((m, i) => `<text x="${x(i)}" y="162" text-anchor="${i === 0 ? 'start' : i === last ? 'end' : 'middle'}">${Number(m.slice(5))}월</text>`).join('')}
+    <text class="v" x="${x(0)}" y="${points[last] > points[0] ? 136 : y(points[0]) - 12}">${label(points[0])}</text><text class="v" x="${x(last)}" y="${y(points[last]) - 16}" text-anchor="end">${label(points[last])}</text></svg>`;
+}
+export const six = (m) => lastMonths(m, 6);

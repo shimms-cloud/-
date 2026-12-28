@@ -1,7 +1,7 @@
 import test, { before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds as ok, assertFails as no } from '@firebase/rules-unit-testing';
-import { doc, collection, query, where, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, arrayUnion, Timestamp } from 'firebase/firestore';
+import { doc, collection, query, where, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, arrayUnion, Bytes, Timestamp } from 'firebase/firestore';
 
 let env;
 const as = (u) => (u ? env.authenticatedContext(u) : env.unauthenticatedContext()).firestore();
@@ -80,5 +80,43 @@ test('이름·비율은 바꾸되 구성원은 못 바꾼다', async () => {
   await ok(updateDoc(doc(as('b'), 'couples/c'), { ratio: 60 }));
   await no(updateDoc(doc(as('b'), 'couples/c'), { ratio: 160 }));
   await no(updateDoc(doc(as('b'), 'couples/c'), { members: ['b'] }));
+});
+test('결제 우편함: 주소를 알면 넣기만, 읽기는 주인만', async () => {
+  const k = 'K'.repeat(40), item = (u) => doc(as(u), 'inbox', k, 'items', '1');
+  await no(setDoc(item(null), { text: 'x' }));
+  await ok(setDoc(doc(as('a'), 'inbox', k), { uid: 'a' }));
+  await ok(setDoc(item(null), { text: '신한카드 승인 1,000원' }));
+  await no(setDoc(doc(as(null), 'inbox', k, 'items', '2'), { text: 'x'.repeat(1001) }));
+  await no(setDoc(doc(as(null), 'inbox', k, 'items', '2'), { text: 'x', uid: 'a' }));
+  await no(setDoc(item(null), { text: '덮어쓰기' }));
+  for (const u of ['b', 'x', null]) {
+    await no(getDoc(item(u))); await no(deleteDoc(item(u)));
+    await no(getDocs(collection(as(u), 'inbox', k, 'items'))); await no(getDoc(doc(as(u), 'inbox', k)));
+  }
+  await no(setDoc(doc(as('b'), 'inbox', k), { uid: 'b' }));
+  await no(setDoc(doc(as('b'), 'inbox', 'short'), { uid: 'b' }));
+  await ok(getDocs(collection(as('a'), 'inbox', k, 'items'))); await ok(deleteDoc(item('a')));
+});
+test('일정도 나만 보기가 지켜지고, 댓글은 공개 기록에만 달린다', async () => {
+  await ok(setDoc(doc(as('a'), 'couples/c/events/1'), T({ private: true })));
+  await no(getDoc(doc(as('b'), 'couples/c/events/1')));
+  await ok(setDoc(doc(as('a'), 'couples/c/tx/1'), T()));
+  await ok(updateDoc(doc(as('b'), 'couples/c/tx/1'), { comments: arrayUnion({ by: 'b', text: '맛있었다', at: 1 }), 'react.b': '좋아요' }));
+  await no(updateDoc(doc(as('x'), 'couples/c/tx/1'), { comments: [] }));
+  await ok(updateDoc(doc(as('b'), 'couples/c'), { limits: { 식비: 1 } }));
+});
+test('채팅은 둘만 읽고, 남의 이름으로 쓰거나 고칠 수 없다', async () => {
+  const m = (u, o = {}) => setDoc(doc(as(u), 'couples/c/chat/1'), { by: u, at: 1, text: '안녕', ...o });
+  await no(m('x')); await no(m('a', { by: 'b' })); await no(m('a', { text: 'x'.repeat(1001) })); await ok(m('a'));
+  await no(getDocs(collection(as('x'), 'couples/c/chat'))); await ok(getDocs(collection(as('b'), 'couples/c/chat')));
+  await no(updateDoc(doc(as('a'), 'couples/c/chat/1'), { text: '고침' })); await no(deleteDoc(doc(as('b'), 'couples/c/chat/1'))); await ok(deleteDoc(doc(as('a'), 'couples/c/chat/1')));
+  await ok(updateDoc(doc(as('b'), 'couples/c'), { 'read.b': 5 }));
+});
+test('사진: 없는 사진도 물어볼 수 있고, 숨긴 기록의 사진은 상대에게 안 보인다', async () => {
+  const P = (n, o = {}) => ({ data: Bytes.fromUint8Array(new Uint8Array(n)), private: false, by: 'a', who: 'joint', ...o }), at = (u, id = 'p1') => doc(as(u), 'couples/c/photos', id);
+  await ok(getDoc(at('b', '2026-12'))); await no(getDoc(at('x', '2026-12')));
+  await no(setDoc(at('a'), P(500001))); await no(setDoc(at('a'), P(9, { data: 'x' }))); await no(setDoc(at('x'), P(9)));
+  await ok(setDoc(at('a'), P(400000))); await ok(getDoc(at('b'))); await no(getDoc(at('x')));
+  await ok(updateDoc(at('a'), { private: true, by: 'a', who: 'a' })); await no(getDoc(at('b'))); await no(deleteDoc(at('b'))); await ok(getDoc(at('a')));
 });
 test('모르는 컬렉션에는 못 쓴다', () => no(setDoc(doc(as('a'), 'couples/c/etc/1'), T())));
