@@ -20,6 +20,7 @@ const ui = { month: c.monthOf(today()), today: today(), draft: '', owner: null, 
 // ---------- 그리기 ----------
 const ROUTES = ['home', 'inbox', 'cal', 'album', 'chat', 'money', 'assets', 'more', 'tax', 'trash'];
 const route = () => { const r = location.hash.slice(1); return !ROUTES.includes(r) || (['assets', 'tax'].includes(r) && !v.married(s)) ? 'home' : r; };
+let painted = '';
 function render(force) {
   if (s?.phase === 'ready' && route() === 'chat' && $('#msgs') && view.dataset.chat === s.uid) return liveChat();
   // 글을 쓰는 중에 다시 그리면 한글 조합이 끊긴다. 입력을 마친 뒤로 미룬다.
@@ -35,19 +36,22 @@ function render(force) {
   else if (s.phase === 'noCouple') view.innerHTML = s.wait ? v.waiting(s) : v.start(ui);
   else if (s.phase === 'locked') view.innerHTML = v.locked(ui);
   else if (!ready) view.innerHTML = v.recovery(s);
-  if (!ready) return;
+  if (!ready) { painted = ''; return; }
   if (!ui.demo) { const at = Number(pref.get('backup')); if (at) ui.nag = Date.now() > at && !s.couple.ended; else remind(30); }
   guard(); refreshTalk();
   const r = route();
   const now = c.monthOf(ui.today);
   store.needMonths([...new Set([ui.month, now, c.addMonth(now, -1), ...(r === 'home' ? [c.addMonth(now, -12)] : []), ...(ui.search ? c.monthsOf(ui.month.slice(0, 4)) : []), ...(r === 'tax' ? c.monthsOf(ui.taxYear) : [])])]);
   const demo = ui.demo ? `<div class="demo"><span>예시 데이터, ${esc(s.couple.names[s.uid])}님 화면</span><button class="link" data-act="swap">상대 화면 보기</button></div>` : '';
-  view.innerHTML = demo + v[r](s, ui); const talking = r === 'chat' && !!H().partner; view.dataset.chat = talking ? s.uid : '';
+  // 앱을 열 때 소식이 수십 번 온다. 보일 내용이 그대로면 다시 그리지 않아 사진이 깜빡이지 않는다.
+  const html = demo + v[r](s, ui), same = !force && html === painted;
+  if (!same) view.innerHTML = painted = html;
+  const talking = r === 'chat' && !!H().partner; view.dataset.chat = talking ? s.uid : '';
   wantPhotos(); refreshSlots(); nav.hidden = talking;
   if (talking) liveChat(true);
   nav.innerHTML = v.dock(s, r, v.inboxList(ui).length);
   // 다시 그려도 키보드와 화면 낭독기가 누르던 자리를 잃지 않게 한다.
-  if (was) [...view.querySelectorAll('[data-act]')].find((b) => ['act', 'v', 'id'].every((k) => b.dataset[k] === was.dataset[k]))?.focus({ preventScroll: true });
+  if (was && !same) [...view.querySelectorAll('[data-act]')].find((b) => ['act', 'v', 'id'].every((k) => b.dataset[k] === was.dataset[k]))?.focus({ preventScroll: true });
 }
 const wantPhotos = () => store.needPhotos([...new Set(['bg', ui.month, ...[...document.querySelectorAll('[data-ph]')].map((e) => e.dataset.ph)])]);
 // 채팅은 쓰던 글이 사라지지 않게 대화 목록만 갈아 끼운다.
