@@ -82,7 +82,7 @@ const FEEDS = ['https://cdn.jsdelivr.net/gh/shimms-cloud/-@data/etf.json', 'http
 export async function loadEtfs() {
   for (const url of FEEDS) {
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: 'no-cache' }); // jsDelivr는 7일 저장하라고 해서, 켤 때마다 새 파일인지 물어봐요
       if (res.ok && useEtfs(await res.json())) return true;
     } catch {
       // 못 받으면 기본 목록과 직접 입력으로 그대로 써요

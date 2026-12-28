@@ -14,7 +14,7 @@ const fs = require('fs');
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 600, height: 600 }, deviceScaleFactor: 1 });
   await p.setContent(font + logo);
-  await p.evaluate(() => document.fonts.load('16px Jua', '영차'));
+  await p.evaluate(() => document.fonts.load('16px Jua', '본전'));
   await p.screenshot({ path: 'logo-a.png' });
   const img = (s, r) => `<img src="data:image/png;base64,${fs.readFileSync('logo-a.png').toString('base64')}" width="${s}" height="${s}" style="border-radius:${r}">`;
   const row = (bg) => `<div style="background:${bg};padding:16px;display:flex;gap:16px;align-items:center">${img(160, '22%')}${img(56, '50%')}${img(40, '22%')}</div>`;

@@ -353,7 +353,7 @@ export function App() {
           투자 조언이나 매매 추천이 아니에요
         </Text>
         <Text typography="t7" color={colors.grey700} style={{ marginTop: 4 }}>
-          영차개미는 넣은 숫자로 계산만 해요. 실제 ETF는 수수료, 환율, 괴리율, 매일 바뀌는 배수 때문에 계산과 다를 수 있어요. 투자 판단과 책임은
+          이 앱은 넣은 숫자로 계산만 해요. 실제 ETF는 수수료, 환율, 괴리율, 매일 바뀌는 배수 때문에 계산과 다를 수 있어요. 투자 판단과 책임은
           본인에게 있어요.
         </Text>
         <Banner />

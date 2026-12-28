@@ -335,4 +335,4 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
 // 두 개미가 깃발을 든 그림. 첫 화면 제목 옆과 로고(assets/render_logo.cjs)에 써요. 배터리를 아끼려고 움직임은 빼요.
 export const MASCOT = `<svg viewBox="-73 -131 121 133" font-family="Jua, sans-serif" aria-hidden="true" style="display:block">
   ${ant(-40, 0, { office: true, pose: 'pat' })}${limb('M39 -8 V-126', INK, 3.6)}
-  <path d="M38 -128 H-10 L-3 -115 L-10 -102 H38Z" fill="${ACC}"/><text x="18" y="-109.5" font-size="16" text-anchor="middle" fill="#fff">영차</text>${ant(0, 0, { pose: 'pat' })}</svg>`.replace(/<animate\w*[^>]*\/>/g, '');
+  <path d="M38 -128 H-10 L-3 -115 L-10 -102 H38Z" fill="${ACC}"/><text x="18" y="-109.5" font-size="16" text-anchor="middle" fill="#fff">본전</text>${ant(0, 0, { pose: 'pat' })}</svg>`.replace(/<animate\w*[^>]*\/>/g, '');
