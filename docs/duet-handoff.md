@@ -176,7 +176,7 @@ CLAUDE.md §0-3은 **WebView SDK 3.x + React + Vite + TDS Mobile**을 기본으�
 | 한국어 / 영어 앱 이름 | 본전까지 얼마 / Breakeven Ant |
 | appName | `yeongcha-gaemi` ⚠️ 수정 불가. 입력 전에 사용자 확인 |
 | 앱 유형 | 비게임 |
-| 로고 | `assets/logo-a.png`(민트 배경, 안전모 개미와 직장인 개미). 600×600 PNG, 불투명 배경, 직각 모서리, 사람 얼굴 없음. 원·둥근 사각으로 잘려도 되게 가운데 80% 안에 그림. 다시 만들려면 `cd assets && node render_logo.cjs`(앱 그림 `MASCOT`을 그대로 써요) |
+| 로고 | `assets/logo-a.png`(하늘색 배경, "본전만 제발요" 하고 비는 안전모 개미와 직장인 개미). 600×600 PNG, 불투명 배경, 직각 모서리, 사람 얼굴 없음. 원·둥근 사각으로 잘려도 되게 가운데 80% 안에 그림. 다시 만들려면 `cd assets && node render_logo.cjs`(앱 그림 `MASCOT`에 말풍선만 더해요) |
 | 스크린샷 | `store-assets/screenshots/`에 세로 636×1048 PNG 3장 |
 | 미정 [사람] | 제작자 이름, 고객문의 이메일, 카테고리 (금융·투자 계열은 2-1 때문에 피하는 걸 검토) |
 

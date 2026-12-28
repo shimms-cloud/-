@@ -18,7 +18,7 @@ const limb = (d, c, w) => `<path d="${d}" stroke="${c}" stroke-width="${w}" fill
 const oval = (x, y, rx, ry, c, more = '') => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${c}" ${more}/>`;
 
 // 얼굴. 안전모 개미는 밝은 얼굴에 짙은 눈, 직장인 개미는 까만 얼굴에 큰 흰 눈이에요.
-// happy 활짝 · fight 질끈 감고 끄응 · worry 걱정·땀 · sad 눈물
+// happy 활짝 · fight 질끈 감고 끄응 · worry 걱정·땀 · sad 눈물 · plead 눈물 그렁그렁하게 올려다보기(멈춘 그림용)
 function face(office, f, b) {
   const ink = office ? '#fff' : '#40230F', y = office ? -54 : -50;
   const blink = (inner) => `<g transform="translate(0 ${y})"><g>
@@ -33,6 +33,15 @@ function face(office, f, b) {
   const low = f === 'worry' || f === 'sad';
   if (f === 'fight')
     return cheeks + both((o) => limb(`M${16 * o} ${y - 5} L${7 * o} ${y} L${16 * o} ${y + 5}`, ink, 3.4)) + limb(`M-6 ${y + 12} q3 -4 6 0 q3 4 6 0`, ink, 2.8);
+  if (f === 'plead')
+    return cheeks + both((o) => {
+      const [x, rx, ry] = office ? [11.5, 10.5, 12] : [12, 8.2, 9.4];
+      return oval(x * o, y, rx, ry, office ? '#fff' : ink) + (office ? oval(x * o, y - 1.6, 8, 9, '#1D1A24') : '')
+        + oval(x * o - 2.4, y - 5, 3.3, 3.6, '#fff') + oval(x * o + 3, y - 0.5, 1.6, 1.8, '#fff')
+        + `<path d="M${x * o - rx * 0.86} ${y + ry * 0.5} Q${x * o} ${y + ry * 0.12} ${x * o + rx * 0.86} ${y + ry * 0.5} Q${x * o} ${y + ry * 1.5} ${x * o - rx * 0.86} ${y + ry * 0.5}Z" fill="${TEAR}"/>`
+        + `<path d="M${(x + rx * 0.62) * o} ${y + ry * 0.7} q4.6 7 0 10.5 q-4.6 -3.5 0 -10.5z" fill="${TEAR}"/>`
+        + (office ? '' : limb(`M${19 * o} ${y - 9.5} L${8 * o} ${y - 13.5}`, ink, 2.6));
+    }) + limb(`M-5.5 ${office ? -38 : -38.5} q2.75 -4.5 5.5 0 q2.75 4.5 5.5 0`, ink, 2.6);
   const eyes = office
     // 눈꺼풀이 바깥쪽으로 처지면 걱정스러운 눈이 돼요
     ? both((o) => oval(10.5 * o, y, 10, 11.5, '#fff') + oval(8.2 * o, y + (low ? 3.3 : 1.5), 4.8, 5.8, '#1D1A24') + oval(8.2 * o + 1.7, y + (low ? 1 : -0.8), 1.8, 1.8, '#fff')
@@ -49,7 +58,7 @@ function face(office, f, b) {
 
 // 개미 한 마리. 발 가운데가 (0,0), 치켜든 손까지 TALL. 큰 머리에 짧은 몸이라 작은 크기에서도 표정이 보여요.
 // office 가 아니면 안전모 일개미, office 면 직장인 개미(신나면 넥타이를 머리에 두르고, 힘들면 목에 늘어뜨려요)
-// pose: lift 머리 위로 선 받쳐 들기 · cheer 만세 점프 · slump 어깨 처짐 · pat 토닥이기 · sit 무릎 안고 앉기 · umbrella 우산 씌워 주기
+// pose: lift 머리 위로 선 받쳐 들기 · cheer 만세 점프 · slump 어깨 처짐 · pat 토닥이기 · sit 무릎 안고 앉기 · umbrella 우산 씌워 주기 · pray 무릎 꿇고 두 손 모으기
 const TALL = 88;
 function ant(x, y, { office = false, pose = 'cheer', face: f = 'happy', delay = 0, s = 1, flip = false, speed = 0.55 } = {}) {
   const t0 = 1.1 + delay, b = t0.toFixed(2);
@@ -58,19 +67,19 @@ function ant(x, y, { office = false, pose = 'cheer', face: f = 'happy', delay = 
   const loop = (type, values, dur, more = '') => `<animateTransform attributeName="transform" type="${type}" values="${values}" dur="${dur}s" begin="${b}s" repeatCount="indefinite" ${more}/>`;
   const EASE = 'calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"';
   // 팔: 어깨(±12, -29)를 축으로 흔들려요. [모양, 손 위치, 흔들림 각도]
-  const arm = (o, [d, hx, hy, swing]) => `<g transform="translate(${12 * o} -29) scale(${o} 1)"><g>
+  const arm = (o, [d, hx, hy, swing, ry = 5.2]) => `<g transform="translate(${12 * o} -29) scale(${o} 1)"><g>
       ${swing ? loop('rotate', `${-swing};${swing};${-swing}`, pose === 'pat' ? 0.9 : pose === 'lift' ? speed * 2 : speed, EASE) : ''}
       ${office ? limb(d, SEAM, 9.6) + limb(d, '#fff', 6) : limb(d, dark, 7.5)}
-      ${office ? oval(hx, hy, 5.4, 5.4, BLACK) : oval(hx, hy, 5.2, 5.2, '#fff', `stroke="${dark}" stroke-width="1.6"`)}</g></g>`;
-  const UP = ['M0 0 Q24 1 27 -29', 27, -29, 8], LIFT = ['M0 0 C25 -2 25 -33 20 -54', 20, -54, 2], DOWN = ['M0 0 Q9 5 8 16', 8, 16, 0], OUT = ['M0 0 Q14 3 27 -5', 27, -5, 0], KNEE = ['M0 2 Q8 12 -4 16', -4, 16, 0];
-  const [left, right] = { cheer: [UP, UP], lift: [LIFT, LIFT], slump: [DOWN, DOWN], pat: [DOWN, [...OUT.slice(0, 3), 8]], sit: [KNEE, KNEE], umbrella: [DOWN, OUT] }[pose];
+      ${office ? oval(hx, hy, 5.4, ry + 0.2, BLACK, ry > 6 ? `stroke="${SEAM}" stroke-width="1.4"` : '') : oval(hx, hy, 5.2, ry, '#fff', `stroke="${dark}" stroke-width="1.6"`)}</g></g>`;
+  const UP = ['M0 0 Q24 1 27 -29', 27, -29, 8], LIFT = ['M0 0 C25 -2 25 -33 20 -54', 20, -54, 2], DOWN = ['M0 0 Q9 5 8 16', 8, 16, 0], OUT = ['M0 0 Q14 3 27 -5', 27, -5, 0], KNEE = ['M0 2 Q8 12 -4 16', -4, 16, 0], PRAY = ['M1 1 Q9 17 -5 13', -7.4, 5, 0, 8.6];
+  const [left, right] = { cheer: [UP, UP], lift: [LIFT, LIFT], slump: [DOWN, DOWN], pat: [DOWN, [...OUT.slice(0, 3), 8]], sit: [KNEE, KNEE], umbrella: [DOWN, OUT], pray: [PRAY, PRAY] }[pose];
   const arms = arm(-1, left) + arm(1, right);
   const [pants, shoe] = office ? ['#3E5C8F', '#1F1C26'] : ['#4A5160', '#363C48'];
-  const legs = both((o) => (pose === 'sit'
+  const legs = both((o) => (pose === 'pray' ? oval(10 * o, -4, 9.5, 6, pants) : pose === 'sit'
     ? limb(`M${8 * o} -9 L${19 * o} -5`, pants, 8.5) + oval(22 * o, -5, 5, 6, shoe)
     : limb(`M${7 * o} -10 V-4`, pants, 8.5) + oval(8.5 * o, -3, 7, 3.8, shoe)));
   const tie = `<g transform="rotate(${low ? 9 : 0} 0 -32)"><path d="M-3.6 -33 H3.6 L2.6 -28 H-2.6Z" fill="#D93E22"/><path d="M-2.6 -28 H2.6 L5 -14 L0 -9 L-5 -14Z" fill="${ACC}"/></g>`;
-  const party = f === 'happy' || f === 'fight';
+  const party = f === 'happy' || f === 'fight' || f === 'plead';
   const body = office
     ? `<path d="M-15 -32 Q0 -38 15 -32 L17.5 -10 Q0 -5 -17.5 -10Z" fill="#fff" stroke="${SEAM}" stroke-width="1.8" stroke-linejoin="round"/>${party ? limb('M0 -30 V-9', SEAM, 1.2) : tie}`
     : `<path d="M-15 -31 Q0 -37 15 -31 L18 -9 Q0 -3 -18 -9Z" fill="${ACC}"/><path d="M-17 -21 Q0 -16 17 -21 L17.6 -15.5 Q0 -10.5 -17.6 -15.5Z" fill="#FFE58A"/>`;
@@ -291,7 +300,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
     fig = [rainy, blanket, night, hug][((variant % 4) + 4) % 4]();
   }
 
-  return `<svg viewBox="0 0 320 ${g}" font-family="Jua, 'Toss Product Sans', sans-serif" style="display:block;width:100%" role="img" aria-label="${recovered ? `매수가 ${fmt(buy)}보다 지금 가격 ${fmt(cur)}이 높아요` : `매수가 ${fmt(buy)}에서 ${fmt(cur)}로 ${pct(loss)}% 떨어졌고, 본주가 최소 ${pct(need)}% ${must} 본전이에요`}">
+  return `<svg viewBox="0 ${recovered ? 76 : 0} 320 ${recovered ? g - 76 : g}" font-family="Jua, 'Toss Product Sans', sans-serif" style="display:block;width:100%" role="img" aria-label="${recovered ? `매수가 ${fmt(buy)}보다 지금 가격 ${fmt(cur)}이 높아요` : `매수가 ${fmt(buy)}에서 ${fmt(cur)}로 ${pct(loss)}% 떨어졌고, 본주가 최소 ${pct(need)}% ${must} 본전이에요`}">
   ${sad ? `<rect width="320" height="${g}" rx="16" fill="${m === 'down' ? '#E5E8EB' : '#F2F4F6'}" opacity="0"><animate attributeName="opacity" values="0;1" dur="1s" begin="1s" fill="freeze"/></rect>` : ''}
   ${recovered ? '' : `<g>
     <rect x="${X0}" y="6" width="${up ? 232 : 220}" height="22" rx="11" fill="${up ? '#FFEEEE' : '#E8F3FF'}"/>
@@ -332,7 +341,10 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
 </svg>`;
 }
 
-// 두 개미가 깃발을 든 그림. 첫 화면 제목 옆과 로고(assets/render_logo.cjs)에 써요. 배터리를 아끼려고 움직임은 빼요.
-export const MASCOT = `<svg viewBox="-73 -131 121 133" font-family="Jua, sans-serif" aria-hidden="true" style="display:block">
-  ${ant(-40, 0, { office: true, pose: 'pat' })}${limb('M39 -8 V-126', INK, 3.6)}
-  <path d="M38 -128 H-10 L-3 -115 L-10 -102 H38Z" fill="${ACC}"/><text x="18" y="-109.5" font-size="16" text-anchor="middle" fill="#fff">본전</text>${ant(0, 0, { pose: 'pat' })}</svg>`.replace(/<animate\w*[^>]*\/>/g, '');
+// "본전만 오면 다시는 안 할게요, 제발요" 하고 비는 두 개미. 첫 화면 제목 옆과 로고(assets/render_logo.cjs)에 써요. 배터리를 아끼려고 움직임은 빼요.
+const PLEAD = { pose: 'pray', face: 'plead' };
+export const MASCOT = `<svg viewBox="-65 -103 131 107" font-family="Jua, sans-serif" aria-hidden="true" style="display:block">
+  ${ant(-32, 0, { office: true, ...PLEAD })}${ant(31, 0, PLEAD)}</svg>`.replace(/<animate\w*[^>]*\/>/g, '');
+// 로고에만 붙이는 말풍선이에요. 앱에서는 작아서 읽히지 않으니 빼요
+export const LOGO_BUBBLE = `<g transform="translate(0 -131)"><rect x="-50" y="-30" width="100" height="58" rx="20" fill="#fff"/><path d="M-8 26 L0 38 L8 26Z" fill="#fff"/>
+  <text y="-6" font-size="25" text-anchor="middle" fill="#E03A1E">본전만</text><text y="20" font-size="25" text-anchor="middle" fill="${INK}">제발요</text></g>`;

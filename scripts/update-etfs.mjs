@@ -92,7 +92,8 @@ async function fetchKr(rawKey) {
       const text = await get(`${KR_API}?${new URLSearchParams({ serviceKey: key, resultType: 'json', numOfRows: '1000', pageNo: String(pageNo), beginBasDt, likeItmsNm })}`);
       let r;
       try {
-        r = JSON.parse(text).response;
+        const j = JSON.parse(text);
+        r = j.response ?? j; // 바깥 칸 이름이 문서에 분명하지 않아서 둘 다 받아요
       } catch {
         throw new Error(`공공데이터포털이 JSON이 아닌 답을 줬어요: ${text.replaceAll(key, '***').slice(0, 200)}`);
       }
@@ -123,7 +124,7 @@ async function main(file) {
   } catch (e) {
     console.log(`::warning::미국 목록은 지난번 것을 그대로 써요. ${e.message}`);
   }
-  const source = '금융위원회·한국거래소(공공데이터포털, 공공누리 제1유형), U.S. SEC';
+  const source = '금융위원회·한국거래소(공공데이터포털 15094806. 공공누리 제1유형 출처표시, 제3자 권리 포함: 저작권 표시·동일조건 변경허락), U.S. SEC';
   writeFileSync(file, JSON.stringify({ asOf, source, kr, us }));
   console.log(`기준일 ${asOf}, 국내 ${kr.length}개, 미국 ${us.length}개`);
 }

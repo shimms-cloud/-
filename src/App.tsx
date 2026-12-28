@@ -34,6 +34,8 @@ const COMFORT = [
 const CHEER = ['짝짝짝!', '영차영차!', '불꽃 영차영차!', '다 같이 영차영차!'];
 const UP = colors.red500; // 국내 증시 관례: 오름은 빨강, 내림은 파랑
 const DOWN = colors.blue500;
+const UP_TEXT = colors.red700; // 작은 글자는 진한 색이라야 잘 읽혀요(대비 4.5:1 이상)
+const DOWN_TEXT = colors.blue700;
 const NUM = { fontVariantNumeric: 'tabular-nums', textWrap: 'balance' } as const;
 
 type Unit = '$' | '원';
@@ -160,7 +162,7 @@ export function App() {
   const resultRef = useRef<HTMLDivElement>(null);
   const view = useMemo(() => calc && describe(calc, variant), [calc, variant]);
 
-  const [, setLoaded] = useState(false); // 새 목록이 오면 검색 결과를 다시 그려요
+  const [loaded, setLoaded] = useState(false); // 새 목록이 오면 검색 결과를 다시 그려요
   useEffect(() => void loadEtfs().then(setLoaded), []);
 
   // 고른 종목의 최근 종가를 '지금 가격'에 넣어요. 사용자가 적거나 고친 가격은 건드리지 않아요
@@ -171,6 +173,9 @@ export function App() {
     autoCur.current = next;
     setCur((c) => (c === '' || c === prev ? next : c));
   }, []);
+  useEffect(() => {
+    if (loaded) fillClose(q); // 목록이 늦게 와도 먼저 고른 종목의 종가를 넣어요
+  }, [loaded]);
 
   // 시트를 닫으면(버튼·바깥 누르기·뒤로가기 모두) 화면 아래에 생긴 결과 카드로 내려가요
   const closeSheet = useCallback(() => {
@@ -250,21 +255,21 @@ export function App() {
                 setShowHits(false);
               }}
               contents={<ListRow.Texts type="2RowTypeA" top={e.ticker || e.name} bottom={e.ticker ? e.name : '국내 상장'} />}
-              right={<Text typography="t7" color={e.L > 0 ? UP : DOWN}>{levLabel(e.L)}</Text>}
+              right={<Text typography="t7" color={e.L > 0 ? UP_TEXT : DOWN_TEXT}>{levLabel(e.L)}</Text>}
             />
           ))}
         </List>
       )}
 
       <div style={{ paddingTop: 16 }}>
-        <Text typography="t7" color={colors.grey600} style={{ padding: '0 24px 8px' }}>
+        <Text typography="t7" color={colors.grey700} style={{ padding: '0 24px 8px' }}>
           배수 (−는 본주가 내릴 때 오르는 인버스예요)
         </Text>
         <Leverage value={L} onChange={pickL} />
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 24px 0' }}>
-        <Text typography="t7" color={colors.grey600}>
+        <Text typography="t7" color={colors.grey700}>
           가격 단위
         </Text>
         {/* TDS가 양옆에 24px씩 여백을 넣어서, 오른쪽 끝을 배수 버튼과 맞춰요 */}
@@ -301,7 +306,7 @@ export function App() {
         </div>
       </div>
       {day && (
-        <Text typography="t7" display="block" color={colors.grey600} style={{ padding: '0 24px 8px' }}>
+        <Text typography="t7" display="block" color={colors.grey700} style={{ padding: '0 24px 8px' }}>
           {`${day} 종가를 넣었어요. 실시간 가격이 아니니, 지금과 다르면 고쳐 주세요. ${SOURCE}`}
         </Text>
       )}
@@ -377,11 +382,11 @@ const ResultCard = memo(function ResultCard({ calc, view }: { calc: Calc; view: 
   const up = calc.L > 0;
   return (
     <div style={{ margin: '24px 24px 0', padding: 20, borderRadius: 16, background: colors.grey50 }}>
-      <Text typography="t7" display="block" color={colors.grey600}>
+      <Text typography="t7" display="block" color={colors.grey700}>
         {calc.name}
       </Text>
       {calc.day && (
-        <Text typography="t7" display="block" color={colors.grey600}>
+        <Text typography="t7" display="block" color={colors.grey700}>
           {`${calc.day} 종가 기준이에요. 실시간 가격이 아니에요. ${SOURCE}`}
         </Text>
       )}
@@ -394,7 +399,7 @@ const ResultCard = memo(function ResultCard({ calc, view }: { calc: Calc; view: 
           borderRadius: 999,
           fontSize: 13,
           fontWeight: 600,
-          color: calc.L > 0 ? UP : DOWN,
+          color: calc.L > 0 ? UP_TEXT : DOWN_TEXT,
           background: calc.L > 0 ? colors.red50 : colors.blue50,
         }}
       >
@@ -409,7 +414,7 @@ const ResultCard = memo(function ResultCard({ calc, view }: { calc: Calc; view: 
             {`지금 손실은 −${pct(r.loss)}%예요. ETF는 +${pct(r.etf)}% 올라야 해요.`}
           </Text>
           {view.todayLine && (
-            <Text typography="t6" fontWeight="bold" color={view.n ? UP : colors.grey700} style={{ marginTop: 8, ...NUM }}>
+            <Text typography="t6" fontWeight="bold" color={view.n ? UP_TEXT : colors.grey700} style={{ marginTop: 8, ...NUM }}>
               {view.todayLine}
             </Text>
           )}
@@ -439,10 +444,10 @@ const ResultCard = memo(function ResultCard({ calc, view }: { calc: Calc; view: 
           </Text>
         ) : (
           <>
-            <Text typography="t5" fontWeight="bold" color={after >= now ? UP : DOWN} style={NUM}>
+            <Text typography="t5" fontWeight="bold" color={after >= now ? UP_TEXT : DOWN_TEXT} style={NUM}>
               {`내 손익 ${signed(now)} → ${signed(after)}`}
             </Text>
-            <Text typography="t7" color={colors.grey600} style={{ marginTop: 4 }}>
+            <Text typography="t7" color={colors.grey700} style={{ marginTop: 4 }}>
               {`매수가 기준으로 ${after - now >= 0 ? '+' : '−'}${pct(after - now, 2)}%p 바뀌어요. ETF는 ${signed(
                 (1 + x) ** calc.L - 1,
               )} 움직여요. 꾸준히 움직일 때의 숫자라, 오르내리면 이보다 낮아져요.`}
@@ -478,7 +483,7 @@ function Swing({ calc: { L, buy, cur } }: { calc: Calc }) {
   return (
     <div style={{ marginTop: 28 }}>
       <Text typography="t5" fontWeight="bold" color={colors.grey900}>
-        {`본주가 ${up ? '올랐는데' : '내렸는데'} 왜 아직 손해죠?`}
+        {cur >= buy ? '오르내리면 왜 수익이 깎이죠?' : `본주가 ${up ? '올랐는데' : '내렸는데'} 왜 아직 손해죠?`}
       </Text>
       <Text typography="t6" color={colors.grey700} style={{ marginTop: 8 }}>
         {`이 ETF는 본주의 하루 움직임을 ${up ? '' : '거꾸로 '}${Math.abs(L)}배로 따라가요. 그래서 올랐다 내렸다 할 때마다 조금씩 깎여요.`}
@@ -509,7 +514,7 @@ function Swing({ calc: { L, buy, cur } }: { calc: Calc }) {
         </Button>
       </div>
       <div aria-live="polite">
-        <Text typography="t7" display="block" color={colors.grey600} style={NUM}>
+        <Text typography="t7" display="block" color={colors.grey700} style={NUM}>
           {s ? `${steps.length}일: ${steps.map((d) => `${d < 0 ? '−' : '+'}${Math.abs(d)}%`).join(' → ')}` : '하루 움직임을 넣고 하루 더하기를 눌러 주세요.'}
         </Text>
         {rows?.map(([label, value]) => (
@@ -523,7 +528,7 @@ function Swing({ calc: { L, buy, cur } }: { calc: Calc }) {
           </div>
         ))}
         {s && lost >= 0.00005 && (
-          <Text typography="t6" fontWeight="bold" color={DOWN} style={{ marginTop: 12, ...NUM }}>
+          <Text typography="t6" fontWeight="bold" color={DOWN_TEXT} style={{ marginTop: 12, ...NUM }}>
             {`본주가 같은 곳까지 꾸준히 갔다면 ETF는 ${signed(s.steady)}\u2060예요. 오르내려서 ${pct(lost, 2)}%p 깎였어요.`}
           </Text>
         )}
@@ -569,7 +574,7 @@ function AddMore({ calc }: { calc: Calc }) {
         <>
           {rows.map(([label, a, b]) => (
             <div key={label} style={{ marginTop: 12 }}>
-              <Text typography="t7" display="block" color={colors.grey600}>
+              <Text typography="t7" display="block" color={colors.grey700}>
                 {label}
               </Text>
               <Text typography="t5" fontWeight="bold" color={colors.grey900} style={NUM}>
@@ -577,7 +582,7 @@ function AddMore({ calc }: { calc: Calc }) {
               </Text>
             </div>
           ))}
-          <Text typography="t7" color={colors.grey600} style={{ marginTop: 12 }}>
+          <Text typography="t7" color={colors.grey700} style={{ marginTop: 12 }}>
             더 사면 본전은 가까워지지만, 가격이 더 떨어질 때 잃는 돈도 커져요. 수수료와 세금은 뺀 계산이고, 매수를 권하는 게 아니에요.
           </Text>
         </>
@@ -616,13 +621,13 @@ const ResultSheet = memo(function ResultSheet({ open, view, runs, onClose }: { o
           {view.sub}
         </Text>
         {view.r && (
-          <Text typography="t7" color={colors.grey600} style={{ marginTop: 6 }}>
+          <Text typography="t7" color={colors.grey700} style={{ marginTop: 6 }}>
             {view.up ? '올랐다 내렸다 하면 아래 숫자보다 더 올라야 본전이에요.' : '올랐다 내렸다 하면 아래 숫자보다 더 내려야 본전이에요.'} 참고용 계산이고 투자 권유가 아니에요.
           </Text>
         )}
         {view.todayLine && (
           <div className="sheet-today">
-            <Text typography="t6" fontWeight="bold" color={view.n ? UP : colors.grey800} style={{ marginTop: 6, ...NUM }}>
+            <Text typography="t6" fontWeight="bold" color={view.n ? UP_TEXT : colors.grey800} style={{ marginTop: 6, ...NUM }}>
               {view.todayLine}
             </Text>
           </div>
