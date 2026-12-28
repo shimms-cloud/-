@@ -76,6 +76,10 @@ const PctField = memo(function PctField({ value, onText, ...props }: { value: st
     <Field
       inputMode="decimal"
       suffix="%"
+      onFocus={(e) => {
+        const input = e.currentTarget;
+        if (!blankPct(value)) setTimeout(() => input.select()); // 다시 누르면 전에 넣은 숫자를 통째로 바꿔 써요(뒤에 붙어 '1035'가 되지 않게)
+      }}
       right={
         // 누를 때 입력칸의 키패드가 닫히지 않게 해요
         <Button size="small" variant="weak" color="dark" aria-label={`${props.label} 부호 바꾸기`} onMouseDown={(e) => e.preventDefault()} onClick={flip}>
@@ -374,9 +378,9 @@ export function App() {
 }
 
 const ResultCard = memo(function ResultCard({ calc, view }: { calc: Calc; view: View }) {
-  const [move, setMove] = useState(calc.L > 0 ? '10' : '-10'); // 인버스는 본주가 내려야 회복해요
+  const [move, setMove] = useState('');
   const { r } = view;
-  const x = blankPct(move) ? 0 : num(move) / 100;
+  const x = num(move) / 100;
   const after = lossAfter(calc.buy, calc.cur, calc.L, x);
   const now = calc.cur / calc.buy - 1;
   const up = calc.L > 0;
@@ -429,20 +433,16 @@ const ResultCard = memo(function ResultCard({ calc, view }: { calc: Calc; view: 
           본주가 이만큼 움직이면 내 손익은?
         </Text>
         <div style={{ margin: '0 -20px' }}>
-          <PctField label="본주 변화" value={move} onText={setMove} />
+          <PctField
+            label="본주 변화"
+            placeholder={up ? '예: 35' : '예: −35'}
+            hasError={badPct(move)}
+            help={badPct(move) ? '−100보다 큰 숫자만 넣어 주세요.' : '원하는 숫자를 넣어 주세요. 내리는 경우는 +/−를 눌러요.'}
+            value={move}
+            onText={setMove}
+          />
         </div>
-        <div style={{ display: 'flex', gap: 8, margin: '4px 0 12px' }}>
-          {['-10', '-5', '5', '10'].map((v) => (
-            <Button key={v} size="medium" variant="weak" color={v === move ? 'primary' : 'dark'} onClick={() => setMove(v)}>
-              {`${Number(v) > 0 ? '+' : '−'}${Math.abs(Number(v))}%`}
-            </Button>
-          ))}
-        </div>
-        {after === null ? (
-          <Text typography="t6" color={colors.grey700}>
-            본주 변화는 −100%보다 커야 해요.
-          </Text>
-        ) : (
+        {blankPct(move) || after === null ? null : (
           <>
             <Text typography="t5" fontWeight="bold" color={after >= now ? UP_TEXT : DOWN_TEXT} style={NUM}>
               {`내 손익 ${signed(now)} → ${signed(after)}`}
@@ -468,7 +468,7 @@ const VOL = 0.02;
 const DAYS = 60;
 function Swing({ calc: { L, buy, cur } }: { calc: Calc }) {
   const [steps, setSteps] = useState([10, -10]);
-  const [day, setDay] = useState('10');
+  const [day, setDay] = useState('');
   const r = recovery(buy, cur, L);
   const up = L > 0;
   const s = steps.length ? swing(L, steps.map((d) => d / 100)) : null;
@@ -500,7 +500,7 @@ function Swing({ calc: { L, buy, cur } }: { calc: Calc }) {
         하루씩 넣어서 확인해 보세요
       </Text>
       <div style={{ margin: '0 -20px' }}>
-        <PctField label="본주의 하루 움직임" hasError={badPct(day)} help={badPct(day) ? '−100보다 큰 숫자만 넣어 주세요.' : undefined} value={day} onText={setDay} />
+        <PctField label="본주의 하루 움직임" placeholder="예: 3" hasError={badPct(day)} help={badPct(day) ? '−100보다 큰 숫자만 넣어 주세요.' : undefined} value={day} onText={setDay} />
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '4px 0 12px' }}>
         <Button size="medium" variant="weak" disabled={bad || steps.length >= 60} onClick={() => setSteps([...steps, num(day)])}>
