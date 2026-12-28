@@ -300,6 +300,7 @@ export function firebaseStore(config, emit, onError) {
     },
     approve: (uid) => fb.updateDoc(fb.doc(db, 'invites', s.invite.code), { ok: uid }),
     async request({ code, key }, name) {
+      if (s.couple?.invite === code) throw new Error('own-code'); // 방금 만든 초대는 지켜보는 중이라 잠깐 없는 것처럼 읽힐 때가 있다
       const ref = fb.doc(db, 'invites', code), x = (await fb.getDocFromServer(ref)).data();
       if (!x || x.expires.toMillis() < Date.now()) throw new Error('bad-code');
       if (x.coupleId === cid) throw new Error('own-code');

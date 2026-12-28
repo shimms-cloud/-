@@ -42,7 +42,7 @@ img,.ph{display:block;max-width:100%}.ph{background:var(--tint);min-height:60px}
 .none .cloth{background-color:#fff;box-shadow:inset 0 0 0 1px var(--edge)}.none .slip{display:none}.none b{font-size:1.0625rem;text-decoration:underline;text-underline-offset:4px}
 .pks{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:4px}.pks .pk,.pks .cloth{height:100%}.pks .pk{display:grid}.pks .cloth{align-content:start}
 /* 정산은 주머니 옆에 달린 천 꼬리표 */
-.tab{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;margin-top:16px;padding:10px 16px;text-align:left;background:var(--tint);border-radius:12px;outline:2px dashed var(--edge);outline-offset:-6px}.tab small{display:block;line-height:1.35}.tab b{white-space:nowrap;font-size:1.125rem}
+.tab{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;margin-top:16px;padding:10px 16px;text-align:left;background:var(--tint);border-radius:12px;outline:2px dashed var(--edge);outline-offset:-6px}.part .tab{padding:10px 16px}.tab small{display:block;line-height:1.35}.tab b{white-space:nowrap;font-size:1.125rem}
 .jars{overflow:hidden}.shelf{display:flex;gap:12px;overflow-x:auto;margin:0 -18px;padding:0 18px 6px;scroll-snap-type:x proximity}.jar{flex:0 0 164px;scroll-snap-align:center;--c:#b9d3f6}.jar .cloth{height:100%;align-content:start}.jar b{font-size:1.125rem}
 /* 주머니 입구에서 나온 영수증 */
 .hem{display:block;position:relative;z-index:1;height:30px;border-radius:9px;background:linear-gradient(var(--thread) 0 0) 0 0/0 0 no-repeat var(--denim)}.hem::before{content:'';position:absolute;inset:auto 10px 8px;border-top:2px dashed var(--thread)}.out>.rc{width:auto;margin:-6px 10px 0}

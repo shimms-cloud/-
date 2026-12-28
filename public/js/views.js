@@ -60,7 +60,7 @@ export const small = (h, l) => `<ul class="list">${l.map((t) => row('tx', t.id, 
 // 지난달에 남은 예산 넘겨받기. 지난달 기록을 다 받은 뒤에만 권한다. 덜 받은 채로 세면 남은 돈이 부풀려진다.
 const carries = (s, ui) => (ui.month !== c.monthOf(ui.today) || s.pending || s.couple.ended ? '' : ['joint', s.uid].map((w) => {
   const x = c.plansIn(s.plans, ui.month).some((p) => p.carry && p.who === w) ? 0 : c.leftover(s.tx, s.plans, ui.month, w).amount;
-  return x ? `<button class="tab" data-act="carry" data-v="${esc(w)}"><span>지난달 ${w === 'joint' ? '공동' : '내'} 주머니에 남은 돈<small>누르면 이번 달 주머니로 넘어와요</small></span><b>${won(x)}</b></button>` : '';
+  return x ? `<button class="tab" data-act="carry" data-v="${esc(w)}"><span>지난달 ${w === 'joint' ? '공동' : '내'} 주머니<small>누르면 남은 돈이 넘어와요</small></span><b>${won(x)}</b></button>` : '';
 }).join(''));
 // 맨 위: 이번 달에 쓴 돈과 두 주머니(공동, 내 것)에 남은 돈. 그 아래로 기록이 이어진다.
 function book(s, ui, h) {
