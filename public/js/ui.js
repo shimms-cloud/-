@@ -9,13 +9,14 @@ const lens = (r, R, d) => {
 };
 // 원 넓이 = 각자 쓴 돈 + 공동, 겹친 넓이 = 공동. 셋의 비율이 실제 금액과 같다.
 export function venn(a, b, j) {
-  if (a + b + j <= 0) [a, b, j] = [3, 3, 1.4];
+  const none = a + b + j <= 0; // 쓴 돈이 없으면 흐린 밑그림만 보여준다
+  if (none) [a, b, j] = [3, 3, 1.4];
   const r = Math.sqrt((a + j) / Math.PI) || 0.001, R = Math.sqrt((b + j) / Math.PI) || 0.001;
   let lo = Math.abs(r - R), hi = r + R;
   for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (lens(r, R, m) > j) lo = m; else hi = m; }
   const gap = j ? 0 : 0.06 * (r + R), d = hi + gap;
   const x0 = Math.min(-r, d - R), x1 = Math.max(r, d + R), h = Math.max(r, R);
-  return `<svg viewBox="${x0} ${-h} ${x1 - x0} ${2 * h}" style="max-height:190px" aria-hidden="true"><defs><clipPath id="vc"><circle r="${r}"/></clipPath></defs>
+  return `<svg viewBox="${x0} ${-h} ${x1 - x0} ${2 * h}" style="max-height:190px${none ? ';opacity:.3' : ''}" aria-hidden="true"><defs><clipPath id="vc"><circle r="${r}"/></clipPath></defs>
     <circle r="${r}" fill="var(--a)"/><circle cx="${d}" r="${R}" fill="var(--b)"/>${j ? `<circle cx="${d}" r="${R}" fill="var(--j)" clip-path="url(#vc)"/>` : ''}</svg>`;
 }
 
@@ -34,6 +35,6 @@ export const bar = (parts) => `<div class="bar" aria-hidden="true">${parts.filte
 
 const P = {
   home: 'M4 11l8-7 8 7v9h-6v-6h-4v6H4z', log: 'M5 4h14v16l-3-2-4 2-4-2-3 2zM9 9h6M9 13h6',
-  side: 'M4 19h16M7 15v-4M12 15V6M17 15V9', assets: 'M4 7h16v12H4zM4 7l3-3h10M15 13h2', more: 'M5 7h14M5 12h14M5 17h14',
+  side: 'M4 19h16M7 15v-4M12 15V6M17 15V9', assets: 'M4 7h16v12H4zM4 7l3-3h10M15 13h2', more: 'M5 7h14M5 12h14M5 17h14', prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7',
 };
-export const icon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[k]}"/></svg>`;
+export const icon = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[k]}"/></svg>`;

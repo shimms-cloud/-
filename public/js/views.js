@@ -17,7 +17,7 @@ export function helpers(s) {
 }
 const lock = (x) => (x.private ? '<span class="lock">나만 보기</span>' : '');
 const mon = (m) => `${m.slice(0, 4)}년 ${Number(m.slice(5))}월`;
-const monthNav = (m) => `<div class="month"><button data-act="month" data-v="-1" aria-label="이전 달">‹</button><span>${mon(m)}</span><button data-act="month" data-v="1" aria-label="다음 달">›</button></div>`;
+const monthNav = (m) => `<div class="month"><button data-act="month" data-v="-1" aria-label="이전 달">${icon('prev')}</button><span>${mon(m)}</span><button data-act="month" data-v="1" aria-label="다음 달">${icon('next')}</button></div>`;
 const row = (act, id, main, sub, right) => `<li><button class="row" data-act="${act}" data-id="${esc(id)}"><span>${main}<small>${sub}</small></span><b>${right}</b></button></li>`;
 const byDate = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
 const empty = (t) => `<p class="note mute" style="margin-top:6px">${t}</p>`;
@@ -41,16 +41,16 @@ export function home(s, ui) {
     <p class="mute">${close ? '정산을 마친 이번 달 남은 돈' : '계획대로 쓰면 남는 돈'}</p><p class="big">${man(r.left)}</p>
     <small>수입 ${man(r.income)}에서 저축 ${man(r.saving)}, 고정비 ${man(r.fixed)}, 변동비 ${man(r.variable)}${r.irregular ? `, 비정기 ${man(r.irregular)}` : ''}을 뺐어요</small>
     <div class="venn">${venn(of(h.A), of(h.B), of('joint'))}<ul class="legend">${h.who.map((w) => `<li><span class="dot mute ${h.cls(w)}">${esc(h.name(w))}</span><b>${won(of(w))}</b></li>`).join('')}</ul></div></div>
-    <section class="two"><button class="btn sub" data-act="plans">예산·고정비 짜기</button><button class="btn" data-act="close">${close ? '정산 보기' : `${Number(m.slice(5))}월 정산하기`}</button></section>
-    ${h.B ? `<section>${transfer(s, h, m, close?.ratio ?? s.couple.ratio)}</section>` : `<section><div class="note"><h2>아직 혼자예요</h2><p class="mute">초대 코드를 보내면 같은 가계부를 함께 써요.</p><button class="btn" data-act="invite" style="margin-top:12px">초대 코드 만들기</button></div></section>`}
-    <section><div class="head"><h2>예산 대비 지출</h2><b class="${bp > 100 ? 'bad' : ''}">${r.budget ? `${bp}%` : ''}</b></div>
+    <section class="acts"><a class="btn" href="#log">쓴 돈 적기</a><button class="btn sub" data-act="plans">예산·고정비 짜기</button><button class="btn sub" data-act="close">${close ? '정산 보기' : `${Number(m.slice(5))}월 정산하기`}</button></section>
+    ${h.B ? `<section class="tight">${transfer(s, h, m, close?.ratio ?? s.couple.ratio)}</section>` : `<section><div class="note"><h2>아직 혼자예요</h2><p class="mute">초대 코드를 보내면 같은 가계부를 함께 써요.</p><button class="btn" data-act="invite" style="margin-top:12px">초대 코드 만들기</button></div></section>`}
+    <div class="cols"><section><div class="head"><h2>예산 대비 지출</h2><b class="${bp > 100 ? 'bad' : ''}">${r.budget ? `${bp}%` : ''}</b></div>
       ${r.budget ? `${bar([[Math.min(r.spent, r.budget), bp > 100 ? 'var(--bad)' : 'var(--b)'], [Math.max(0, r.budget - r.spent), 'transparent']])}<small>${man(r.budget)} 중 ${won(r.spent)}을 썼어요</small>` : ''}
-      ${cats.length ? `<ul class="rows">${cats.map(([k, v]) => `<li class="row"><span>${esc(k)}</span><small>${pct(v, r.spent)}%</small><b>${won(v)}</b></li>`).join('')}</ul>` : empty('이번 달 소비 기록이 없어요. 기록 탭에서 적으면 여기에 나뉘어 보여요.')}</section>
+      ${cats.length ? `<ul class="cats">${cats.map(([k, v]) => `<li><span>${esc(k)}</span><i style="--w:${(v / cats[0][1]) * 100}%"></i><b>${won(v)}</b></li>`).join('')}</ul>` : empty('이번 달 소비 기록이 없어요. 기록 탭에서 적으면 여기에 나뉘어 보여요.')}</section>
     <section><div class="head"><h2>고정비 점검</h2><b>${r.income ? `수입의 ${fp}%` : ''}</b></div>
       ${r.income && fixed.length ? `<small>${fp > 50 ? '수입의 절반을 넘어요. 큰 항목부터 줄일 수 있는지 살펴보세요.' : '수입의 절반 안에 있어요.'}</small>` : ''}
       ${fixed.length ? `<ul class="rows">${fixed.map((p) => row('plan', p.id, esc(p.name) + lock(p), `${esc(h.name(p.who))}${r.income ? `, 수입의 ${((p.amount / r.income) * 100).toFixed(1)}%` : ''}`, won(p.amount))).join('')}</ul>` : empty('월세, 보험, 통신비처럼 매달 나가는 돈을 예산·고정비에 넣어보세요.')}</section>
     <section><div class="head"><h2>비정기 지출</h2><button class="link" data-act="addTx" data-v="irregular">추가하기</button></div><small>경조사, 여행, 세금처럼 가끔 나가는 큰돈이에요. 올해 ${won(year)}</small>
-      ${irr.length ? `<ul class="rows">${irr.map((t) => txRow(h, t)).join('')}</ul>` : ''}</section>`;
+      ${irr.length ? `<ul class="rows">${irr.map((t) => txRow(h, t)).join('')}</ul>` : ''}</section></div>`;
 }
 
 const txRow = (h, t) => row('tx', t.id, esc(t.name) + lock(t),
@@ -86,10 +86,10 @@ export function side(s, ui) {
       <div class="keys" style="margin-top:10px">${Object.entries(SIDE).map(([k, n]) => `<span><span class="mute">${n}</span> <b>${won(tot(now, k))}</b></span>`).join('')}</div>
       <div class="keys" style="margin-top:6px">${h.who.map((w) => `<span class="dot ${h.cls(w)}">${esc(h.name(w))} <b>${won(net(now.filter((t) => t.who === w)))}</b></span>`).join('')}</div></div>
     <section><button class="btn" data-act="addTx" data-v="side">부수입 적기</button></section>
-    <section><div class="head"><h2>${y}년 부수입</h2><b>${won(tot(all, 'side'))}</b></div>
+    <div class="cols"><section><div class="head"><h2>${y}년 부수입</h2><b>${won(tot(all, 'side'))}</b></div>
       <div class="chart" role="img" aria-label="${v.map((x, k) => `${k + 1}월 ${won(x)}`).join(', ')}">${v.map((x, k) => `<div class="${k === i ? 'on' : ''}"><i style="height:${(x / top) * 100}%"></i>${k + 1}</div>`).join('')}</div>
       <small>올해 아낀 돈 ${won(tot(all, 'saved'))}, 든 비용 ${won(tot(all, 'cost'))}</small></section>
-    <section><h2>${Number(m.slice(5))}월 내역</h2>${now.length ? `<ul class="rows">${now.sort(byDate).map((t) => row('tx', t.id, esc(t.name) + lock(t), `${Number(t.date.slice(5, 7))}월 ${Number(t.date.slice(8))}일, ${esc(h.name(t.who))}, ${SIDE[t.type]}`, (t.type === 'cost' ? '-' : '') + won(t.amount))).join('')}</ul>` : empty('앱테크, 블로그, 중고 판매처럼 월급 말고 들어온 돈을 적어보세요.')}</section>`;
+    <section><h2>${Number(m.slice(5))}월 내역</h2>${now.length ? `<ul class="rows">${now.sort(byDate).map((t) => row('tx', t.id, esc(t.name) + lock(t), `${Number(t.date.slice(5, 7))}월 ${Number(t.date.slice(8))}일, ${esc(h.name(t.who))}, ${SIDE[t.type]}`, (t.type === 'cost' ? '-' : '') + won(t.amount))).join('')}</ul>` : empty('앱테크, 블로그, 중고 판매처럼 월급 말고 들어온 돈을 적어보세요.')}</section></div>`;
 }
 
 export function assets(s, ui) {
@@ -100,11 +100,11 @@ export function assets(s, ui) {
   return `<div class="hero">${monthNav(m)}<p class="mute">${f === 'all' ? '둘이 합친 순자산' : `${esc(h.name(f))} 순자산`}</p><p class="big">${man(n.net)}</p>
       <small>${diff ? `지난달보다 ${diff > 0 ? '+' : ''}${man(diff)}` : '지난달과 같아요'}${n.debt ? `, 자산 ${man(n.gross)}에서 대출 ${man(n.debt)}을 뺐어요` : ''}</small></div>
     <section class="seg" role="group" aria-label="누구 자산">${['all', ...h.who].map((w) => `<button data-act="owner" data-v="${esc(w)}" aria-pressed="${w === f}">${w === 'all' ? '합계' : esc(h.name(w))}</button>`).join('')}</section>
-    ${cats.length ? `<section><h2>무엇으로 갖고 있나</h2>${bar(cats.map(([k, v]) => [v, ASSET_CATS[k]]))}<div class="keys">${cats.map(([k, v]) => `<span class="dot" style="--c:${ASSET_CATS[k]}">${k} <b>${pct(v, n.gross)}%</b></span>`).join('')}</div></section>` : ''}
+    <div class="cols"><div>${cats.length ? `<section><h2>무엇으로 갖고 있나</h2>${bar(cats.map(([k, v]) => [v, ASSET_CATS[k]]))}<div class="keys">${cats.map(([k, v]) => `<span class="dot" style="--c:${ASSET_CATS[k]}">${k} <b>${pct(v, n.gross)}%</b></span>`).join('')}</div></section>` : ''}
     ${total && f === 'all' ? `<section><h2>누구 이름으로</h2>${bar(own.map(([w, v]) => [v, h.color(w)]))}<div class="keys">${own.map(([w, v]) => `<span class="dot ${h.cls(w)}">${esc(h.name(w))} <b>${man(v)}</b></span>`).join('')}</div><small>대출을 빼기 전 금액이에요</small></section>` : ''}
-    ${list.length ? `<section><h2>여섯 달 흐름</h2>${line(pts, ms, man)}</section>` : ''}
+    ${list.length ? `<section><h2>여섯 달 흐름</h2>${line(pts, ms, man)}</section>` : ''}</div>
     <section><div class="head"><h2>자산과 대출</h2><button class="link" data-act="addAsset">추가하기</button></div>
-      ${list.length ? `<ul class="rows">${list.map((a) => [a, c.assetValue(a, m)]).sort((a, b) => b[1] - a[1]).map(([a, v]) => row('asset', a.id, esc(a.name) + lock(a), `${a.cat}, ${esc(h.name(a.who))}`, (a.cat === '대출' && v ? '-' : '') + man(v))).join('')}</ul><small>금액이 바뀐 달에만 고치면 돼요. 고치지 않은 달은 이전 금액을 이어 써요.</small>` : empty('통장, 주식, 보증금을 하나씩 넣으면 순자산과 흐름을 볼 수 있어요.')}</section>`;
+      ${list.length ? `<ul class="rows">${list.map((a) => [a, c.assetValue(a, m)]).sort((a, b) => b[1] - a[1]).map(([a, v]) => row('asset', a.id, esc(a.name) + lock(a), `${a.cat}, ${esc(h.name(a.who))}`, (a.cat === '대출' && v ? '-' : '') + man(v))).join('')}</ul><small>금액이 바뀐 달에만 고치면 돼요. 고치지 않은 달은 이전 금액을 이어 써요.</small>` : empty('통장, 주식, 보증금을 하나씩 넣으면 순자산과 흐름을 볼 수 있어요.')}</section></div>`;
 }
 
 export function more(s, ui) {
@@ -138,7 +138,7 @@ export function taxResult(s, ui) {
 export function tax(s, ui) {
   const h = helpers(s), n = Number(ui.today.slice(0, 4)), F = { salary: '연봉 (세전)', credit: '신용카드', debit: '체크카드·현금영수증', transit: '대중교통·전통시장' };
   const box = (w, k, label, v) => `<label class="f"><span>${label}</span><input class="num" inputmode="numeric" data-money data-tax="${k}" data-w="${esc(w)}" id="tax-${esc(w)}-${k}" value="${v ? Number(v).toLocaleString('ko-KR') : ''}" placeholder="0"></label>`;
-  return `<div class="hero"><a href="#more" style="color:#fff;display:inline-flex;min-height:44px;align-items:center">‹ 더보기</a><h1>연말정산, 누구 카드로 쓸까</h1><p class="mute">카드 공제는 부부여도 각자 계산해요. 그래서 누구 카드로 쓰는지에 따라 줄어드는 세금이 달라져요.</p></div>
+  return `<div class="hero"><a href="#more" class="back">${icon('prev')}더보기</a><h1>연말정산, 누구 카드로 쓸까</h1><p class="mute">카드 공제는 부부여도 각자 계산해요. 그래서 누구 카드로 쓰는지에 따라 줄어드는 세금이 달라져요.</p></div>
     <section class="seg" role="group" aria-label="연도">${[n - 1, n].map((y) => `<button data-act="taxYear" data-v="${y}" aria-pressed="${y === ui.taxYear}">${y}년</button>`).join('')}</section>
     ${[h.A, h.B].filter(Boolean).map((w) => `<section><h2 class="dot ${h.cls(w)}" style="margin-bottom:8px">${esc(h.name(w))}</h2><div class="two">${Object.entries(F).map(([k, l]) => box(w, k, l, taxInput(s, ui, w)[k])).join('')}</div></section>`).join('')}
     <section><button class="btn sub" data-act="taxFill">앱에 적은 카드값 가져오기</button><small>고정비와 상대가 숨긴 지출은 빠져요. 정확한 금액은 카드사나 홈택스에서 확인하세요.</small></section>
