@@ -85,3 +85,9 @@ test('추억: 함께 쓴 공개 기록만 센다', () => {
   assert.equal(c.memory(l, '2026-01').big, null);
   assert.deepEqual(c.onThisDay(l, '2026-12-28').map((x) => x.t.name), ['첫눈', '바다']);
 });
+test('결산: 공동으로 쓴 공개 지출만 예산과 견준다', () => {
+  const l = [spend({ who: 'joint', cat: '식비', amount: 30000 }), spend({ who: 'joint', cat: '문화', amount: 20000 }), spend({ who: 'joint', cat: '식비', amount: 10000 }), spend({ cat: '선물', amount: 90000, private: true }), spend({ who: 'joint', type: 'irregular', cat: '여행', amount: 500000 })];
+  const P = [{ kind: 'budget', who: 'joint', amount: 50000, start: '2026-01', end: null }, { kind: 'budget', who: 'a', amount: 700000, start: '2026-01', end: null }];
+  assert.deepEqual(c.recap(l, P, '2026-12'), { budget: 50000, spent: 60000, rate: 120, top: ['식비', 40000] });
+  assert.deepEqual(c.recap([], [], '2026-12'), { budget: 0, spent: 0, rate: null, top: null });
+});

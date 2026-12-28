@@ -57,13 +57,13 @@ addEventListener('hashchange', () => { document.activeElement?.blur?.(); render(
 
 let toastTimer;
 // 입력 시트보다 위에 보이도록 매번 맨 위 층에 다시 띄운다.
-function toast(t) {
+function toast(t, btn = '') {
   const el = $('#toast');
   const layer = !!el.showPopover; // 구형 브라우저에는 없다. 그때는 글자가 있을 때만 보인다.
   if (layer && el.matches(':popover-open')) el.hidePopover();
   if (layer) el.showPopover();
-  el.textContent = t;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { if (layer) el.hidePopover(); el.textContent = ''; }, 3200);
+  el.innerHTML = `<span>${esc(t)}</span>${btn}`;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { if (layer) el.hidePopover(); el.textContent = ''; }, btn ? 9000 : 3200);
 }
 // 빠진 칸 바로 아래에 이유를 적고 그 칸으로 옮겨준다.
 function showError(form, { at, msg }) {
@@ -114,23 +114,24 @@ function send(body, photo) { store.write([{ col: 'chat', data: { by: s.uid, at: 
 
 // 한 달을 한 장으로. 나만 보기로 숨긴 기록은 절대 들어가지 않는다.
 async function drawCard(hide) {
-  const m = ui.month, r = c.memory(s.tx, m), cv = $('#cardout'), x = cv.getContext('2d'), h = H(), css = getComputedStyle(document.documentElement), ink = '#1f2a37';
+  const m = ui.month, r = c.memory(s.tx, m), k = c.recap(s.tx, s.plans, m), over = k.spent > k.budget, cv = $('#cardout'), x = cv.getContext('2d'), h = H(), css = getComputedStyle(document.documentElement), ink = '#1f2a37';
   const pics = c.txIn(s.tx, m).filter((t) => t.photo && !t.private && s.photos[t.photo]).sort((a, b) => a.date.localeCompare(b.date)).slice(-3), cov = v.coverOf(s, m);
   const load = async (id) => { const i = new Image(); i.src = s.photos[id]; await i.decode(); return i; };
-  const say = [[`함께 보낸 날`, `${r.days}일`], r.place && [r.place, `${r.visits}번`], r.big && ['기억에 남는 날', r.big.name], !hide && r.total && ['둘이 함께 쓴 돈', c.won(r.total)]].filter(Boolean);
-  const F = { sans: "'IBM Plex Sans KR',sans-serif", mono: "'Nanum Gothic Coding',monospace", pen: "'Nanum Pen Script',cursive" }, all = say.flat().join('') + (r.big?.note ?? '') + '두주머니의 우리';
+  const say = [hide ? ['함께 보낸 날', `${r.days}일`] : ['함께 쓴 돈', c.won(r.total)], k.budget ? (hide ? ['함께 쓴 예산', `${k.rate}%`] : [over ? '예산을 넘은 돈' : '남은 예산', c.won(Math.abs(k.budget - k.spent))]) : r.place && [r.place, `${r.visits}번`],
+    k.top && ['가장 많이 쓴 곳', hide ? k.top[0] : `${k.top[0]} ${c.won(k.top[1])}`], r.big && ['기억에 남는 날', r.big.name]].filter(Boolean);
+  const F = { sans: "'IBM Plex Sans KR',sans-serif", mono: "'Nanum Gothic Coding',monospace", pen: "'Nanum Pen Script',cursive" }, all = say.flat().join('') + (r.big?.note ?? '') + '두주머니 결산';
   await Promise.all([`700 60px ${F.sans}`, `400 40px ${F.mono}`, `700 40px ${F.mono}`, `400 80px ${F.pen}`].map((f) => document.fonts?.load(f, all))).catch(() => {});
   const big = cov && await load(cov), sm = await Promise.all((big ? pics : pics.slice(0, -1)).map((t) => load(t.photo))), hero = big || (pics.length ? await load(pics.at(-1).photo) : null);
   const fit = (i, X, Y, W, Q) => { const k = Math.max(W / i.width, Q / i.height), w = W / k, q = Q / k; x.drawImage(i, (i.width - w) / 2, (i.height - q) / 2, w, q, X, Y, W, Q); };
   const put = (t, X, Y, font, size, w = 400, max = 780, align = 'left') => { x.fillStyle = ink; x.textAlign = align; do x.font = `${w} ${size}px ${font}`; while (x.measureText(t).width > max && (size -= 2) > 22); x.fillText(t, X, Y); };
-  const X0 = 90, W = 900, Y0 = 70, H1 = hero ? (sm.length ? 400 : 580) : 0, end = 1230;
+  const X0 = 90, W = 900, Y0 = 70, H1 = hero ? (sm.length ? 380 : 580) : 0, end = 1230;
   x.fillStyle = s.couple.color && s.couple.color !== 'white' ? css.getPropertyValue('--bg') : css.getPropertyValue('--tint'); x.fillRect(0, 0, 1080, 1350);
   x.save(); x.shadowColor = '#1f2a3740'; x.shadowBlur = 26; x.shadowOffsetY = 8; x.fillStyle = '#fff'; x.beginPath(); x.moveTo(X0, Y0); x.lineTo(X0 + W, Y0); x.lineTo(X0 + W, end);
   for (let i = 0; i < 30; i++) { x.lineTo(X0 + W - i * 30 - 15, end + 20); x.lineTo(X0 + W - (i + 1) * 30, end); } x.closePath(); x.fill(); x.restore();
   if (hero) fit(hero, X0, Y0, W, H1);
-  sm.forEach((im, i) => fit(im, X0 + (i * W) / sm.length + (i ? 6 : 0), Y0 + H1 + 12, W / sm.length - (i ? 6 : 0), 230));
-  let y = Y0 + H1 + (sm.length ? 242 : 0) + (hero ? 100 : 160);
-  put(`${Number(m.slice(5))}월의 우리`, X0 + 50, y, F.sans, 68, 700); y += 24;
+  sm.forEach((im, i) => fit(im, X0 + (i * W) / sm.length + (i ? 6 : 0), Y0 + H1 + 12, W / sm.length - (i ? 6 : 0), 170));
+  let y = Y0 + H1 + (sm.length ? 182 : 0) + (hero ? 100 : 160);
+  put(`${Number(m.slice(5))}월 결산`, X0 + 50, y, F.sans, 68, 700); y += 24;
   if (r.big?.note) { put(r.big.note, X0 + 50, y + 66, F.pen, 74); y += 100; }
   x.strokeStyle = '#8b95a1'; x.lineWidth = 3; x.setLineDash([12, 9]); x.beginPath(); x.moveTo(X0 + 50, y); x.lineTo(X0 + W - 50, y); x.stroke(); x.setLineDash([]);
   say.forEach(([a, b], i) => { const Y = y + 62 + i * 60; put(a, X0 + 50, Y, F.mono, 40, 400, 420); put(b, X0 + W - 50, Y, F.mono, 40, 700, 370, 'right'); });
@@ -138,7 +139,7 @@ async function drawCard(hide) {
 }
 function cardSheet() {
   const off = c.txIn(s.tx, ui.month).some((t) => t.private);
-  openSheet(`${Number(ui.month.slice(5))}월 카드`, `<canvas id="cardout" width="1080" height="1350" role="img" aria-label="이 달의 사진과 기록을 모은 카드"></canvas>${check('hide', '금액 숨기기', off ? '나만 보기로 숨긴 기록은 들어가지 않아요' : '', true)}`, async () => {
+  openSheet(`${Number(ui.month.slice(5))}월 결산`, `<canvas id="cardout" width="1080" height="1350" role="img" aria-label="이 달의 예산 결과와 사진을 모은 카드"></canvas>${check('hide', '금액 숨기기', off ? '나만 보기로 숨긴 기록은 들어가지 않아요' : '', true)}<small>둘이 함께 쓴 공동 지출로 만들어요.</small>`, async () => {
     const blob = await new Promise((r) => $('#cardout').toBlob(r, 'image/jpeg', 0.92)), f = new File([blob], `두주머니-${ui.month}.jpg`, { type: 'image/jpeg' });
     if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] }).catch((e) => { if (e.name !== 'AbortError') throw e; });
     else { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: f.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('카드 이미지를 저장했어요.'); }
@@ -202,7 +203,7 @@ function dropJunk() {
 function txSheet(t, type = t?.type, from) {
   shot = null;
   const x = t ?? from?.data ?? { date: defaultDate(), who: s.uid, payer: s.uid, pay: pref.get('pay') ?? 'credit', cat: '', name: '' };
-  openSheet(t ? '기록' : from ? '결제 확인' : type === 'spend' ? '추억 남기기' : '비정기 지출 추가', `
+  openSheet(t ? '기록' : from ? '결제 확인' : '비정기 지출 추가', `
     <div class="f"><div id="shot">${x.photo ? v.photo(s, x.photo, '기록 사진') : ''}</div><div class="pills">${file('tx', x.photo ? '사진 바꾸기' : '사진 넣기')}</div></div>${text('name', '내용', x.name)}${money('amount', '금액', x.amount)}
     ${text('note', '오늘을 한 줄로 (없어도 돼요)', x.note ?? '', 'placeholder="비 피하려고 들어갔는데 인생 파스타"')}${select('cat', '분류', type === 'irregular' ? IRR : CATS, x.cat || (type === 'irregular' ? IRR[0] : '기타'))}${common(x)}${type === 'spend' ? check('avoid', '아낄 수 있었어요', '이번 주에 줄일 수 있었던 돈으로 모아 보여줘요', x.avoid) : ''}
     ${priv(x.private)}${talkBlock(t)}${del(t?.id)}`, async (d) => {
@@ -221,11 +222,29 @@ function txSheet(t, type = t?.type, from) {
 }
 const learn = (o) => store.setMe({ learned: { ...s.me.learned, ...o } });
 
-// 무엇이든 여기서 적는다. 결제 문자를 붙여넣으면 확인할 결제로 보낸다.
+// 금액과 내용만 적으면 저장된다. 나머지는 접어두고, 사진은 저장한 뒤에 권한다.
+const AUTO = '알아서 고르기';
+function quickSheet() {
+  const x = { date: defaultDate(), who: s.uid, payer: s.uid, pay: pref.get('pay') ?? 'credit' };
+  openSheet('얼마 썼어요?', `${money('amount', '금액')}${text('name', '내용', '', 'placeholder="점심 김치찌개" enterkeyhint="done"')}${seg('who', '누구를 위해 썼나요', people(), x.who)}
+    <details><summary>날짜, 분류, 결제 수단</summary><div class="inner">${field('날짜', `<input type="date" name="date" value="${x.date}">`)}${select('cat', '분류', [AUTO, ...CATS], AUTO)}<div data-payer>${seg('payer', '누가 냈나요', payers(), x.payer)}</div>${seg('pay', '무엇으로 냈나요', PAY, x.pay)}${check('avoid', '아낄 수 있었어요', '이번 주에 줄일 수 있었던 돈으로 모아 보여줘요')}${priv(false)}</div></details>
+    <div class="f"><span>다르게 적기</span><div class="pills"><button type="button" class="pill" data-act="addMany">여러 개·결제 문자</button><button type="button" class="pill" data-act="addTx" data-v="irregular">비정기 지출</button><button type="button" class="pill" data-act="addEvent" data-v="${ui.day ?? ui.today}">일정</button></div></div>`, (d) => {
+    const amount = num(d.amount), name = d.name.trim(), date = d.date || x.date, id = crypto.randomUUID();
+    const bad = need(d, ['amount', amount, '금액을 넣어주세요.'], ['name', name, '무엇에 썼는지 적어주세요.']);
+    if (bad) return bad;
+    const cat = d.cat === AUTO ? categorize(name, s.me.learned) : d.cat;
+    store.write([{ col: 'tx', id, data: { type: 'spend', name, amount, date, year: date.slice(0, 4), cat, payer: d.payer, pay: d.pay, avoid: d.avoid === 'on', ...owner(d) } }]);
+    if (d.cat !== AUTO) learn({ [learnKey(name)]: cat });
+    pref.set('pay', d.pay); ui.month = c.monthOf(date);
+    return { done: `${name} ${c.won(amount)}, 적었어요.`, btn: `<button data-act="keep" data-id="${id}">사진 남기기</button>` };
+  });
+  syncForm(); $('[name=amount]', sheet).focus();
+}
+
+// 여러 개를 한 번에 적는다. 결제 문자를 붙여넣으면 확인할 결제로 보낸다.
 function addSheet() {
-  const b = (act, val, t) => `<button type="button" class="pill" data-act="${act}" data-v="${val}">${t}</button>`;
-  openSheet('오늘은 뭐 했어요?', `<div class="pills" style="margin:0">${b('addTx', 'spend', '사진과 함께 남기기')}</div><label class="f"><span>여러 개를 한 번에 적거나 결제 문자를 붙여넣으세요</span><textarea id="draft" placeholder="점심 9000, 커피 4500&#10;택시 1만2천원">${esc(ui.draft)}</textarea></label>
-    ${ui.voice ? `<button type="button" class="pill" id="mic" data-act="voice">말로 적기</button>` : ''}<div class="f"><span>다른 것 적기</span><div class="pills">${b('addTx', 'irregular', '비정기 지출')}${b('addEvent', ui.day ?? ui.today, '일정')}</div></div>`, async () => {
+  openSheet('여러 개 한 번에 적기', `<label class="f"><span>여러 개를 한 번에 적거나 결제 문자를 붙여넣으세요</span><textarea id="draft" placeholder="점심 9000, 커피 4500&#10;택시 1만2천원">${esc(ui.draft)}</textarea></label>
+    ${ui.voice ? `<button type="button" class="pill" id="mic" data-act="voice">말로 적기</button>` : ''}`, async () => {
     if (looksPay(ui.draft)) {
       const texts = splitPays(ui.draft), ok = group(texts.map((text, i) => ({ id: i, text })), ui.today).filter((p) => !p.skip).length;
       if (!ok) return toast('결제 문자가 아닌 것 같아요. "점심 9000"처럼 적어주세요.') ?? true;
@@ -385,7 +404,7 @@ const acts = {
   photos: photosSheet, card: cardSheet,
   dropPhoto: (b) => { store.write([{ col: 'photos', id: b.dataset.id, data: null }]); },
   unsend: (b) => { const x = find('chat', b.dataset.id); store.write([{ col: 'chat', id: x.id, data: null }, ...(x.photo ? [{ col: 'photos', id: x.photo, data: null }] : [])]); },
-  add: addSheet, limits: limitsSheet, event: (b) => eventSheet(find('events', b.dataset.id)), addEvent: (b) => eventSheet(null, b.dataset.v),
+  add: quickSheet, addMany: addSheet, keep: (b) => { const t = find('tx', b.dataset.id); if (t) txSheet(t); }, limits: limitsSheet, event: (b) => eventSheet(find('events', b.dataset.id)), addEvent: (b) => eventSheet(null, b.dataset.v),
   react: (b) => { const t = find('tx', b.dataset.id); store.write([{ col: 'tx', id: t.id, patch: { [`react.${s.uid}`]: t.react?.[s.uid] === b.dataset.v ? '' : b.dataset.v } }]); },
   say: (b) => {
     const el = $('#say'), body = el.value.trim(); if (!body) return el.focus();
@@ -473,7 +492,7 @@ document.addEventListener('submit', async (e) => {
     if (r?.msg) return showError(f, r);
     if (r === true) return;
     if (typeof r === 'function') return setTimeout(() => { r(); toast('저장했어요.'); });
-    shut(); toast(r?.done ?? '저장했어요.'); render(true);
+    shut(); toast(r?.done ?? '저장했어요.', r?.btn); render(true);
   } catch (err) { console.error(err); fail(err); } finally { btn.disabled = false; }
 });
 

@@ -100,6 +100,13 @@ export function upcoming(plans, events, today, days = 7) {
     .filter((x) => x.date >= today && x.date <= end).sort((a, b) => a.date.localeCompare(b.date));
 }
 
+// 이 달 결산. 두 사람 화면과 공유 카드가 같도록 공동으로 쓴 돈만 본다.
+export function recap(tx, plans, m) {
+  const l = txIn(tx, m, 'spend').filter((t) => t.who === 'joint' && !t.private), cats = new Map();
+  for (const t of l) cats.set(t.cat, (cats.get(t.cat) ?? 0) + t.amount);
+  const budget = sum(plansIn(plans, m).filter((p) => p.kind === 'budget' && p.who === 'joint')), spent = sum(l);
+  return { budget, spent, rate: budget ? Math.round((spent / budget) * 100) : null, top: [...cats].sort((a, b) => b[1] - a[1])[0] ?? null };
+}
 // 한 달을 추억으로 읽는다. 숨긴 기록은 두 사람 화면이 달라지지 않게 뺀다.
 export function memory(tx, m) {
   const l = txIn(tx, m, 'spend', 'irregular').filter((t) => t.who === 'joint' && !t.private);

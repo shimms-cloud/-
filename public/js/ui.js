@@ -2,7 +2,7 @@ import { lastMonths } from './calc.js';
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const P = {
-  home: 'M5 4h14v16H5zM9 4v16', chat: 'M4 5h16v11H11l-5 4v-4H4z', memory: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01', cal: 'M4 6h16v14H4zM4 10.5h16M8 3.5v4M16 3.5v4', money: 'M4 20h16M6 20v-6h4v6M10 20V9h4v11M14 20V4h4v16',
+  home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', chat: 'M4 5h16v11H11l-5 4v-4H4z', memory: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01', cal: 'M4 6h16v14H4zM4 10.5h16M8 3.5v4M16 3.5v4', money: 'M5 4h14v16H5zM9 4v16M12.5 9H16M12.5 13H16',
   plus: 'M12 5v14M5 12h14', gear: 'M5 7h14M5 12h14M5 17h14', find: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20', prev: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7',
 };
 export const icon = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[k]}"/></svg>`;
