@@ -222,7 +222,7 @@ export function more(s, ui) {
   return `${back('더보기', 'home')}<section><ul class="list">${li('album', '앨범 설정', `${married(s) ? '부부' : '커플'} 앨범, ${COLORS.find((x) => x[0] === (s.couple.color ?? 'white'))[1]} 바탕, 이름과 분담 비율`)}${li('photos', '배경과 달 사진', '둘이 같은 사진을 봐요')}${li('addFirst', '기념일 넣기', '사귄 날을 넣으면 며칠째인지 세고 100일마다 달력에 표시해요')}${a('trash', '휴지통', '지운 기록과 사진을 30일 안에 되살려요')}${li('pin', '앱 잠금', ui.pinned ? '켜져 있어요. 누르면 바꾸거나 꺼요' : '앱을 열 때 비밀번호 4자리를 물어요')}${ui.demo ? '' : li('code', '복구 코드 보기', '새 휴대폰에서 기록을 열 때 필요해요')}${h.B && !ui.demo ? li('rescue', '상대방 기록 열어주기', '상대방이 복구 코드를 잃어버렸을 때 써요') : ''}
       ${married(s) ? a('tax', '연말정산 카드 비교', '누구 카드로 쓰는 게 유리한지 봐요') : ''}${h.B ? '' : li('invite', '상대방 초대하기', '링크는 하루 동안 쓸 수 있어요') + li('moveIn', '초대받은 링크 넣기', '상대방이 먼저 만든 가계부로 들어가요')}
       ${li('archive', '모두 내려받기', '기록, 예산, 주머니, 채팅, 사진을 파일 하나로 받아요')}${ui.demo ? li('reset', '예시 데이터 되돌리기', '눌러보며 바꾼 내용을 처음으로 돌려요') : li('signOut', '로그아웃', '이 기기에 있는 기록과 열쇠도 지워요')}${h.B && !s.couple.ended ? li('end', '연결 끊기', '30일 동안 보기만 되고, 그 뒤에 모두 지워요') : ''}${ui.demo ? '' : li('withdraw', '탈퇴하기', '계정과 내가 숨긴 기록을 바로 지워요')}</ul></section>
-    <section><h2>나만 보기</h2><p>숨긴 항목은 상대방 화면과 합계에서 빠져서 두 사람이 보는 숫자가 다를 수 있어요. 공동 항목은 숨길 수 없어요.</p>${ui.demo ? '<p><small>예시 사진: takaokun, F_A, Bob Duran, brando.n, Whitney, Rui Reis (Flickr, CC BY 2.0, 크기를 줄임)</small></p>' : ''}</section>`;
+    <section><h2>나만 보기</h2><p>숨긴 항목은 상대방 화면과 합계에서 빠져서 두 사람이 보는 숫자가 다를 수 있어요. 공동 항목은 숨길 수 없어요.</p></section>`;
 }
 
 export function trash(s, ui) {

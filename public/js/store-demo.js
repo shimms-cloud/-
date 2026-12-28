@@ -1,7 +1,7 @@
 import { addMonth, ymd } from './calc.js';
 import { demoPhotos } from './demo-photos.js';
 const BIN = ['tx', 'plans', 'assets', 'events', 'pockets'];
-const KEY = 'two-pockets-demo-7';
+const KEY = 'two-pockets-demo-8';
 
 // 서버 없이 눌러보는 예시. 숨긴 항목은 실제 규칙과 똑같이 걸러서 보여준다.
 export function demoStore(emit, type) {
@@ -25,7 +25,7 @@ export function demoStore(emit, type) {
     const at = (n, h, m) => { const x = new Date(); x.setDate(x.getDate() - n); x.setHours(h, m, 0, 0); return x.getTime(); };
     return {
       photos: { [M]: { url: demoPhotos.cover, private: false, by: 'a' }, [addMonth(M, -1)]: { url: demoPhotos.sea, private: false, by: 'b' }, ...Object.fromEntries(['pasta', 'movie', 'market', 'cafe'].map((n) => [n, { url: demoPhotos[n], private: false, by: 'a' }])) },
-      chat: [{ id: 'c0', by: 'b', at: at(1, 21, 40), text: '파스타 사진 잘 나왔다' }, { id: 'c1', by: 'a', at: at(1, 21, 42), text: '이번 달 사진은 이걸로 할까?' }, { id: 'c2', by: 'b', at: at(1, 21, 43), text: '눈 오는 날 몽이 사진으로 하자!' }],
+      chat: [{ id: 'c0', by: 'b', at: at(1, 21, 40), text: '파스타 사진 잘 나왔다' }, { id: 'c1', by: 'a', at: at(1, 21, 42), text: '이번 달 사진은 이걸로 할까?' }, { id: 'c2', by: 'b', at: at(1, 21, 43), text: '눈 오는 날 찍은 걸로 하자!' }],
       events: [E(back(411), '', '사귄 날', { every: 'first' }), E(next(2), '19:00', '전시 보고 저녁'), E(next(6), '', '보리 부모님 생신', { by: 'b' }), E(back(4), '15:00', '같이 장보기')],
       pockets: [{ id: 'w0', name: '제주 여행', goal: 600000, date: back(60), who: 'joint', by: 'a', private: false }, { id: 'w1', name: '결혼기념일 선물', goal: 300000, date: back(20), who: 'joint', by: 'b', private: false },
         ...[['w0', 150000, 'a', 55], ['w0', 150000, 'b', 40], ['w0', 80000, 'a', 10], ['w1', 70000, 'b', 12]].map(([into, amount, by, n]) => ({ id: `w${k++}-`, into, amount, by, date: back(n), who: 'joint', private: false }))],
