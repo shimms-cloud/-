@@ -124,7 +124,7 @@ const say = (t) => console.log('ok', t);
   const l1 = await link(A); await B.fill('#join-link', l1); await B.check('[name=age]'); await B.click('text=들어가기 신청'); await has(B, '기다리고 있어요'); await shot(B, 'waiting');
   await A.waitForSelector('#sheet:has-text("userb@example.com")'); await shot(A, 'approve'); await A.click('text=거절하기'); await B.waitForSelector('#toast:has-text("거절했거나")');
   const l2 = await link(A); await B.waitForSelector('#join-name'); if (!await B.isVisible('#join-link')) await B.click('text=초대 링크를 받았어요'); await B.fill('#join-name', '지'); await B.fill('#join-link', l2); await B.check('[name=age]'); await B.click('text=들어가기 신청');
-  await A.click('#sheet >> text=맞아요'); const codeB = await saveCode(B); await has(B, '38,000원'); assert(!/선물|77,000/.test(await text(B))); await gone(A, '아직 혼자');
+  await A.click('#sheet >> text=맞아요'); const codeB = await saveCode(B); await has(B, '38,000원'); assert(!/비밀선물|77,000/.test(await text(B))); await gone(A, '아직 혼자');
   await B.waitForSelector('.rc:has-text("붕어빵") img'); say('초대 취소, 거절, 승인, 숨긴 기록은 안 보임');
 
   // 댓글과 반응, 채팅, 달 사진
@@ -147,10 +147,20 @@ const say = (t) => console.log('ok', t);
   await go(B, 'trash'); await has(B, '붕어빵'); await has(B, '월 사진'); await B.waitForFunction(() => document.querySelectorAll('.thumb[src]').length === 2); await shot(B, 'trash');
   await B.click('[aria-label="붕어빵 되살리기"]'); await go(A, 'home'); await A.waitForSelector('.rc:has-text("붕어빵") img'); await has(A, '맛있었어'); await B.click('[aria-label$="사진 되살리기"]'); await has(B, '지운 기록이 없어요'); await go(A, 'cal'); await A.waitForSelector('img.cover'); say('휴지통에서 기록과 사진 되살리기');
 
+  await go(A, 'album'); await A.waitForSelector('.shots >> text=붕어빵'); await A.waitForSelector('.leaf .first img'); await shot(A, 'album');
+
+  // 같이 모으는 주머니와 직접 만든 분류
+  await go(A, 'home'); await go(B, 'home'); await A.click('text=새 주머니'); await A.fill('[name=name]', '제주바다'); await A.fill('[name=goal]', '100000'); await A.click('text=저장하기'); await A.waitForSelector('.jar >> text=제주바다'); await B.click('.jar >> text=제주바다');
+  await B.fill('[name=amount]', '40000'); await B.click('#sheet button:text-is("적기")'); await A.waitForSelector('.jar >> text=40%'); await A.click('.jar'); await A.click('#sheet label:has-text("꺼내기")'); await A.fill('[name=amount]', '50000'); await A.click('#sheet button:text-is("적기")'); await A.waitForSelector('#err');
+  await A.fill('[name=amount]', '10000'); await A.click('#sheet button:text-is("적기")'); await B.waitForSelector('.jar >> text=30%'); await shot(B, 'pocket');
+  await B.click('.jar'); await B.click('[data-act=dropPut] >> nth=0'); await A.waitForFunction(() => /[24]0%|0%/.test(document.querySelector('.jar').innerText) && !document.querySelector('.jar').innerText.includes('30%')); await go(B, 'trash'); await B.click('[aria-label="주머니에 넣은 돈 되살리기"]'); await A.waitForSelector('.jar >> text=30%'); say('주머니에 넣고 꺼내기, 되살리기');
+  await go(A, 'money'); await A.click('text=분류와 한도'); await A.fill('[name=fresh]', '고양이'); await A.click('text=저장하기'); await B.waitForTimeout(300); await go(B, 'home'); await B.click('[aria-label="쓴 돈 적기"]'); await B.click('summary'); await B.waitForSelector('#sheet option:text-is("고양이")', { state: 'attached' }); await shut(B); say('직접 만든 분류');
+  { const raw = JSON.stringify(await adm(`/couples/${id}`)) + JSON.stringify(await adm(`/couples/${id}/pockets`)), un = Buffer.concat([...raw.matchAll(/"bytesValue":"([^"]+)"/g)].map((m) => Buffer.from(m[1], 'base64'))).toString(); assert(un.length > 200); for (const w of ['제주바다', '고양이']) assert(!(raw + un).includes(w), `서버에 보임: ${w}`); }
+
   // 결제 문자 붙여넣기, 한도, 일정, 숨김 전환, 부부 앨범
   await go(A, 'home'); await A.click('[aria-label="쓴 돈 적기"]'); await A.click('text=여러 개·결제 문자'); const d = new Date(), md = `${d.getMonth() + 1}/${d.getDate()}`;
   await A.fill('#draft', `[Web발신]\n신한카드(1234)승인 민* 12,000원 ${md} 12:30 스타벅스 누적1,000원`); await A.click('text=나눠서 적기'); await has(A, '확인할 결제'); assert.equal(await A.locator('.pay').count(), 1); await A.click('.pay >> text=공동'); await has(A, '모두 확인'); await day(B, '스타벅스');
-  await go(A, 'money'); await A.click('text=한도 정하기'); await A.fill('[name=l0]', '20000'); await A.click('text=저장하기'); await go(B, 'money'); await has(B, '한도보다');
+  await go(A, 'money'); await A.click('text=분류와 한도'); await A.fill('[name=l0]', '20000'); await A.click('text=저장하기'); await go(B, 'money'); await has(B, '한도보다');
   await go(A, 'cal'); await A.click('text=일정 넣기'); await A.fill('[name=title]', '영화'); await A.click('text=저장하기'); await go(B, 'cal'); await has(B, '영화');
   await go(A, 'home'); await go(B, 'home'); await A.click('.rc:has-text("붕어빵")'); await A.click('#sheet label:has-text("민") >> nth=0'); await A.check('[name=private]'); await A.click('text=저장하기'); await gone(B, '붕어빵'); await A.waitForSelector('.rc:has-text("붕어빵") img');
   await go(A, 'more'); await A.click('text=앨범 설정'); await A.click('#sheet label:has-text("부부 앨범")'); await A.click('text=저장하기'); await go(B, 'money'); await has(B, '바꾸자고'); await B.click('text=바꾸기'); await has(B, '우리 자산');

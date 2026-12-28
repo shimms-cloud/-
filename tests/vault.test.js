@@ -28,6 +28,8 @@ test('상대방이 심은 이상한 값은 버린다', () => {
   assert.equal(k.tidy('plans', { kind: 'fixed', amount: 1, start: X }), null); assert.equal(k.tidy('assets', { values: { [X]: 1 } }), null); assert.equal(k.tidy('events', { date: X }), null);
   assert.equal(k.tidy('plans', { kind: 'fixed', amount: 1, start: '2026-01', day: X }).day, null); assert.equal(k.tidy('events', { date: '2026-12-01', time: X }).time, '');
   assert.equal(k.tidy('tx', { ...t, extra: 1 }).extra, undefined);
+  const w = { id: 'w', date: '2026-12-01' }; assert.equal(k.tidy('pockets', { ...w, name: 'ㄱ', goal: 5 }).goal, 5); assert.equal(k.tidy('pockets', { ...w, into: 'w', amount: -3 }).amount, -3);
+  for (const o of [{ goal: 0 }, { goal: X }, { into: 'w', amount: X }, { goal: 5, date: X }]) assert.equal(k.tidy('pockets', { ...w, ...o }), null);
 });
 test('댓글 쓴 사람은 내용이 아니라 칸으로 정해진다', () => {
   const r = k.talkOf([['b', { r: '최고', c: [{ by: 'a', text: '둘째', at: 2 }] }], ['a', { c: [{ text: '첫째', at: 1 }] }], ['x', null]]);

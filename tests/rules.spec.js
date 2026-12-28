@@ -167,6 +167,7 @@ test('잠기지 않은 값이나 모르는 칸은 저장할 수 없다', async (
 test('일정도 나만 보기가 지켜지고, 댓글은 공개 기록에만 달린다', async () => {
   await ok(setDoc(doc(as('a'), 'couples/c/events/1'), T({ private: true })));
   await no(getDoc(doc(as('b'), 'couples/c/events/1')));
+  await ok(setDoc(doc(as('a'), 'couples/c/pockets/1'), T())); await ok(getDoc(doc(as('b'), 'couples/c/pockets/1'))); await no(getDoc(doc(as('x'), 'couples/c/pockets/1'))); await no(setDoc(doc(as('a'), 'couples/c/others/1'), T()));
   await ok(setDoc(doc(as('a'), 'couples/c/tx/1'), T()));
   await ok(updateDoc(doc(as('b'), 'couples/c/tx/1'), { 'talk.b': E() }));
   // 남의 이름으로 쓰거나, 남의 말을 고치거나 지울 수 없다.

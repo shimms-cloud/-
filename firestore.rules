@@ -172,7 +172,7 @@ service cloud.firestore {
       }
 
       match /{kind}/{item} {
-        function known() { return kind in ['tx', 'plans', 'assets', 'events']; }
+        function known() { return kind in ['tx', 'plans', 'assets', 'events', 'pockets']; }
         function valid(d) {
           return d.keys().hasOnly(['private', 'by', 'who', 'enc', 'month', 'gone', 'talk']) && small(d.enc) && owned(d) && signed() && binned()
             && d.get('month', '') is string && d.get('month', '').size() <= 7;

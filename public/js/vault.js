@@ -44,6 +44,7 @@ const TIDY = {
   plans: (x) => ['income', 'saving', 'fixed', 'budget'].includes(x.kind) && num(x.amount) && MONTH.test(x.start) && (x.end == null || MONTH.test(x.end)) && {
     kind: x.kind, name: str(x.name), amount: x.amount, payer: str(x.payer), start: x.start, end: x.end ?? null, day: Number.isInteger(x.day) && x.day > 0 && x.day < 32 ? x.day : null },
   assets: (x) => x.values && Object.entries(x.values).every(([m, v]) => MONTH.test(m) && num(v)) && { name: str(x.name), cat: str(x.cat), values: x.values },
+  pockets: (x) => DAY.test(x.date) && (x.into ? num(x.amount) && { into: str(x.into), amount: x.amount, date: x.date } : num(x.goal) && x.goal > 0 && { name: str(x.name), goal: x.goal, date: x.date }),
   events: (x) => DAY.test(x.date) && { title: str(x.title), date: x.date, time: /^\d\d:\d\d$/.test(x.time) ? x.time : '', ...(['year', 'first'].includes(x.every) && { every: x.every }) },
 };
 export function tidy(kind, x) { const y = TIDY[kind](x); return y ? { ...y, ...base(x) } : null; }

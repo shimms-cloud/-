@@ -107,3 +107,7 @@ test('한 해 결산은 그 해의 기록만 모은다', () => {
   const l = [spend({ who: 'joint', name: '카페', date: '2026-01-02' }), spend({ who: 'joint', name: '카페', date: '2026-12-31' }), spend({ who: 'joint', name: '카페', date: '2025-12-31' })];
   assert.equal(c.memory(l, '2026').days, 2); assert.equal(c.memory(l, '2026').total, 2000); assert.deepEqual(c.monthsOf(2026).filter((_, i) => i % 11 === 0), ['2026-01', '2026-12']);
 });
+test('주머니: 넣은 돈과 꺼낸 돈을 더하고, 지운 주머니의 돈은 세지 않는다', () => {
+  const l = [{ id: 'b', name: '선물', goal: 10, date: '2026-02-01' }, { id: 'a', name: '여행', goal: 100, date: '2026-01-01' }, { id: '1', into: 'a', amount: 70, date: '2026-01-02' }, { id: '2', into: 'a', amount: -20, date: '2026-01-05' }, { id: '3', into: '없음', amount: 9, date: '2026-01-05' }];
+  assert.deepEqual(c.pocketsOf(l).map((p) => [p.name, p.saved, p.adds.map((x) => x.id)]), [['여행', 50, ['2', '1']], ['선물', 0, []]]);
+});

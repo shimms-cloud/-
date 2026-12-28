@@ -83,6 +83,10 @@ export function weekAvoid(tx, today) {
   return { total: sum(list), count: list.length };
 }
 
+// 같이 모으는 주머니. 넣은 돈은 한 건씩 따로 저장해 둘이 동시에 넣어도 사라지지 않는다. 꺼낸 돈은 음수다.
+// shortcut: 주머니를 지우면 넣은 기록은 보이지 않게 남는다(되살릴 때 필요). 가계부를 지울 때 함께 지워진다. 쌓여서 느려지면 그때 같이 지운다.
+export const pocketsOf = (list) => list.filter((x) => !x.into).map((p) => { const adds = list.filter((x) => x.into === p.id).sort((a, b) => b.date.localeCompare(a.date)); return { ...p, adds, saved: sum(adds) }; }).sort((a, b) => a.date.localeCompare(b.date));
+
 export const won = (n) => `${Math.round(n).toLocaleString('ko-KR')}원`;
 export function man(n) {
   const sign = n < 0 ? '-' : '', v = Math.abs(Math.round(n));

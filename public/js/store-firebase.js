@@ -11,9 +11,9 @@ export function firebaseStore(config, emit, onError) {
     fb.connectFirestoreEmulator(db, '127.0.0.1', 8080);
   }
 
-  const EMPTY = () => ({ couple: null, me: {}, tx: [], plans: [], assets: [], events: [], trash: [], chat: [], photos: {}, closes: {}, invite: null, wait: null, saved: true, recovery: '', pending: 0 });
+  const EMPTY = () => ({ couple: null, me: {}, tx: [], plans: [], assets: [], events: [], pockets: [], trash: [], chat: [], photos: {}, closes: {}, invite: null, wait: null, saved: true, recovery: '', pending: 0 });
   const s = { phase: 'loading', uid: null, ...EMPTY() };
-  const KINDS = ['tx', 'plans', 'assets', 'events'], MONTH30 = 30 * 864e5, PAGE = 40;
+  const KINDS = ['tx', 'plans', 'assets', 'events', 'pockets'], MONTH30 = 30 * 864e5, PAGE = 40;
   let subs = [], buckets = {}, months = new Set(), cid = null, shown = null, entering = false, asked = new Set(), tick = 0, sweeping = false, keys = null, meBusy = 0, invStop = null, waitStop = null, queue = Promise.resolve();
   const fail = (e) => { console.error(e); onError(e); };
   const cref = (...p) => fb.doc(db, 'couples', cid, ...p), uref = () => fb.doc(db, 'users', s.uid), now = () => fb.serverTimestamp();
@@ -109,7 +109,7 @@ export function firebaseStore(config, emit, onError) {
   }
   function rest() {
     const id = cid;
-    listen('plans'); listen('assets'); listen('events'); listen('tx', fb.where('month', '==', 'gone'));
+    listen('plans'); listen('assets'); listen('events'); listen('pockets'); listen('tx', fb.where('month', '==', 'gone'));
     follow(fb.collection(db, 'couples', id, 'closes'), async (d) => {
       const x = await v.open(keys.c[id], at('closes', d.id), d.data().enc.toUint8Array());
       return Number.isFinite(x.ratio) ? { ratio: x.ratio, sent: x.sent === true, by: String(x.by), date: String(x.date) } : null;
