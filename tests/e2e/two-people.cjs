@@ -10,6 +10,8 @@ const PART = process.argv[2]; // main, merge. 둘을 동시에 돌릴 수 있다
 const say = (t) => console.log('ok', t);
 
 (async () => {
+  // 규칙이 빠진 서버에서 시험하면 뚫린 곳도 통과해버린다.
+  assert.equal((await fetch(`${DB}/v1/projects/demo-two-pockets/databases/(default)/documents/app/count`)).status, 403, '에뮬레이터에 firestore.rules가 없음');
   const b = await chromium.launch({ args: ['--disable-features=LocalNetworkAccessChecks'] }), html = fs.readFileSync(path.join(__dirname, '../../public/index.html'), 'utf8').replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:9099 http://127.0.0.1:8080");
   const ctx = async (id) => {
     const c = await b.newContext({ viewport: { width: 375, height: 780 }, permissions: ['clipboard-read', 'clipboard-write'] });
@@ -112,7 +114,7 @@ const say = (t) => console.log('ok', t);
 
   // 로그아웃
   await go(B, 'more'); await B.click('text=로그아웃'); await B.click('#sheet >> text=로그아웃하기'); await B.waitForSelector('#err'); await B.check('[name=ok]'); await B.click('#sheet >> text=로그아웃하기'); await B.waitForSelector('text=구글로 시작하기');
-  assert.equal(await B.evaluate(() => Object.keys(localStorage).filter((k) => /vault|join|pin/.test(k)).length), 0); await B.click('text=구글로 시작하기'); await B.fill('#code', codeB); await B.click('button:text("기록 열기")'); await day(B, '스타벅스'); say('로그아웃하면 열쇠가 지워지고, 복구 코드로 다시 열림');
+  assert.equal(await B.evaluate(() => Object.keys(localStorage).filter((k) => /vault|join|pin/.test(k) && localStorage[k]).length), 0); await B.click('text=구글로 시작하기'); await B.fill('#code', codeB); await B.click('button:text("기록 열기")'); await day(B, '스타벅스'); say('로그아웃하면 열쇠가 지워지고, 복구 코드로 다시 열림');
 
   await b.close();
 })().catch((e) => { console.log('FAIL', e.message.slice(0, 700)); process.exit(1); });

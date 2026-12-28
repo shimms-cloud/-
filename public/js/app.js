@@ -10,6 +10,7 @@ const $ = (q, el = document) => el.querySelector(q);
 const view = $('#view'), sheet = $('#sheet'), nav = $('#tabs');
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 const pref = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, x) => { try { localStorage.setItem(k, x); } catch { /* 저장이 막힌 브라우저 */ } } };
+const kept = { get: () => { try { return sessionStorage.getItem('link'); } catch { return ''; } }, set: (x) => { try { sessionStorage.setItem('link', x); } catch { /* 저장이 막힌 브라우저 */ } } };
 const today = () => c.ymd(new Date());
 
 let store = null, s = null, dirty = false, onSubmit = null, rec = null;
@@ -377,7 +378,7 @@ function moveSheet(link = '') {
   }, '들어가기 신청');
 }
 // 로그인하느라 화면이 바뀌어도 받은 링크를 잃지 않게 이 창에만 잠깐 둔다.
-const clearLink = () => { ui.code = ''; ui.joining = false; sessionStorage.removeItem('link'); };
+const clearLink = () => { ui.code = ''; ui.joining = false; kept.set(''); };
 // 이미 가계부가 있는 사람이 초대 링크를 눌렀을 때
 function openedLink() {
   const link = ui.code; clearLink();
@@ -422,7 +423,7 @@ async function digit(x) {
 }
 const newPin = () => { shut(); pad = { mode: 'new', typed: '', first: '', msg: '' }; drawPad(); };
 const pinSheet = () => (ui.pinned ? openSheet('앱 잠금', '<p>앱을 열 때와 1분 넘게 자리를 비웠을 때 비밀번호를 물어요.</p><button type="button" class="btn" data-act="newPin">비밀번호 바꾸기</button><button type="button" class="btn sub" data-act="dropPin">잠금 끄기</button>', null, null) : newPin());
-const dropPin = () => { localStorage.removeItem(pinKey()); ui.pinned = false; open4 = false; cover(); };
+const dropPin = () => { pref.set(pinKey(), ''); ui.pinned = false; open4 = false; cover(); };
 
 function csv() {
   const h = H(), y = ui.month.slice(0, 4), T = { spend: '소비', irregular: '비정기' };
@@ -559,7 +560,7 @@ document.addEventListener('submit', async (e) => {
     }
     if (f.dataset.form === 'saved') { if (d.ok !== 'on') return showError(f, { at: 'ok', msg: '저장했는지 확인해주세요.' }); store.savedCode(); render(true); scrollTo(0, 0); return; }
     if (f.dataset.form === 'unlock') return await store.unlock(d.code);
-    if (f.dataset.form === 'rescue') { const key = readRescue(d.link); if (!key) return showError(f, { at: 'link', msg: '상대방이 보낸 링크를 그대로 붙여넣어주세요.' }); await store.rescue(key); sessionStorage.removeItem('link'); return; }
+    if (f.dataset.form === 'rescue') { const key = readRescue(d.link); if (!key) return showError(f, { at: 'link', msg: '상대방이 보낸 링크를 그대로 붙여넣어주세요.' }); await store.rescue(key); kept.set(''); return; }
     const r = await onSubmit(d);
     if (r?.msg) return showError(f, r);
     if (r === true) return;
@@ -579,8 +580,8 @@ async function boot() {
   // 로그인이 막히지 않도록 인증 주소와 같은 firebaseapp.com으로 모은다.
   if (host.endsWith('.web.app') && !host.includes('--')) return location.replace(`https://${host.replace('.web.app', '.firebaseapp.com')}/${location.hash}`);
   // 링크 속 열쇠가 주소창과 방문 기록에 남지 않게 바로 지운다.
-  if (readInvite(location.hash) || readRescue(location.hash)) { sessionStorage.setItem('link', location.href); history.replaceState(null, '', '#home'); }
-  const link = sessionStorage.getItem('link'); if (readInvite(link)) { ui.code = link; ui.joining = true; } else if (readRescue(link)) ui.rescue = link;
+  if (readInvite(location.hash) || readRescue(location.hash)) { kept.set(location.href); history.replaceState(null, '', '#home'); }
+  const link = kept.get(); if (readInvite(link)) { ui.code = link; ui.joining = true; } else if (readRescue(link)) ui.rescue = link;
   view.innerHTML = v.wait('불러오는 중이에요');
   let config = null;
   try { const r = await fetch('/__/firebase/init.json'); if (r.ok) config = await r.json(); } catch { /* Firebase 밖에서 연 경우 */ }
