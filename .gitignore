@@ -1,0 +1,6 @@
+node_modules
+*.log
+.firebase/
+.firebaserc
+dist/
+*serviceAccount*.json

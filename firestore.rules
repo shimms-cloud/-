@@ -1,0 +1,72 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function uid() { return request.auth.uid; }
+    function couplePath(id) { return /databases/$(db)/documents/couples/$(id); }
+    function member(id) { return request.auth != null && uid() in get(couplePath(id)).data.members; }
+
+    // 이 앱은 커플 하나만 쓴다. 여러 커플에게 열 때는 이 문서 조건을 없앤다.
+    match /app/owner {
+      allow create: if request.auth != null
+        && getAfter(couplePath(request.resource.data.coupleId)).data.members == [uid()];
+    }
+
+    match /users/{user} {
+      allow read, write: if request.auth != null && uid() == user;
+    }
+
+    match /invites/{code} {
+      allow get: if request.auth != null;
+      allow create: if member(request.resource.data.coupleId)
+        && code.size() == 10
+        && request.resource.data.expires is timestamp
+        && request.resource.data.expires < request.time + duration.value(8, 'd');
+    }
+
+    match /couples/{id} {
+      allow get: if request.auth != null && uid() in resource.data.members;
+
+      allow create: if request.auth != null
+        && request.resource.data.members == [uid()]
+        && !exists(/databases/$(db)/documents/app/owner)
+        && getAfter(/databases/$(db)/documents/app/owner).data.coupleId == id;
+
+      // 이름과 분담 비율 수정
+      allow update: if request.auth != null && uid() in resource.data.members
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'ratio'])
+        && request.resource.data.names is map
+        && request.resource.data.ratio is number
+        && request.resource.data.ratio >= 0 && request.resource.data.ratio <= 100;
+
+      // 초대 코드로 두 번째 사람 참여. 세 번째는 들어올 수 없다.
+      allow update: if request.auth != null
+        && resource.data.members.size() == 1
+        && !(uid() in resource.data.members)
+        && request.resource.data.members == resource.data.members.concat([uid()])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'names', 'joinCode'])
+        && request.resource.data.names.diff(resource.data.names).affectedKeys().hasOnly([uid()])
+        && invited(request.resource.data.joinCode, id);
+
+      function invited(code, coupleId) {
+        let inv = get(/databases/$(db)/documents/invites/$(code)).data;
+        return inv.coupleId == coupleId && inv.expires > request.time;
+      }
+
+      match /closes/{month} {
+        allow read, write: if member(id);
+      }
+
+      match /{kind}/{item} {
+        function known() { return kind in ['tx', 'plans', 'assets']; }
+        function visible(d) { return d.private == false || d.by == uid(); }
+        function valid(d) {
+          return d.private is bool && d.by is string && d.who is string
+            && (d.private == false || (d.by == uid() && d.who == uid()));
+        }
+        allow read, delete: if known() && member(id) && visible(resource.data);
+        allow create: if known() && member(id) && valid(request.resource.data);
+        allow update: if known() && member(id) && visible(resource.data) && valid(request.resource.data);
+      }
+    }
+  }
+}
