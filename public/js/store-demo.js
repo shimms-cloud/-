@@ -1,7 +1,7 @@
 import { addMonth, ymd } from './calc.js';
 import { demoPhotos } from './demo-photos.js';
 const BIN = ['tx', 'plans', 'assets', 'events'];
-const KEY = 'two-pockets-demo-4';
+const KEY = 'two-pockets-demo-5';
 
 // 서버 없이 눌러보는 예시. 숨긴 항목은 실제 규칙과 똑같이 걸러서 보여준다.
 export function demoStore(emit, type) {
@@ -26,7 +26,7 @@ export function demoStore(emit, type) {
     return {
       photos: { [M]: { url: demoPhotos.cover, private: false, by: 'a' }, ...Object.fromEntries(['pasta', 'movie', 'market'].map((n) => [n, { url: demoPhotos[n], private: false, by: 'a' }])) },
       chat: [{ id: 'c0', by: 'b', at: at(1, 21, 40), text: '파스타 사진 잘 나왔다' }, { id: 'c1', by: 'a', at: at(1, 21, 42), text: '이번 달 사진은 이걸로 할까?' }, { id: 'c2', by: 'b', at: at(1, 21, 43), text: '눈 오는 날 찍은 걸로 하자!' }],
-      events: [E(next(2), '19:00', '전시 보고 저녁'), E(next(6), '', '보리 부모님 생신', { by: 'b' }), E(back(4), '15:00', '같이 장보기')],
+      events: [E(back(411), '', '사귄 날', { every: 'first' }), E(next(2), '19:00', '전시 보고 저녁'), E(next(6), '', '보리 부모님 생신', { by: 'b' }), E(back(4), '15:00', '같이 장보기')],
       couple: { id: 'demo', members: ['a', 'b'], names: { a: '하루', b: '보리' }, ratio: 50, type: 'couple', color: 'white', read: { a: at(1, 21, 42), b: at(1, 21, 43) }, limits: { 식비: 400000, 카페: 60000, 쇼핑: 80000 } }, me: { a: {}, b: {} }, closes: {},
       tx: [
         T('spend', back(0), '점심 김치찌개', 9500, '식비', 'a'), T('spend', back(0), '라떼', 5200, '카페', 'a', { avoid: true }),
@@ -51,13 +51,13 @@ export function demoStore(emit, type) {
     if (save) try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* 이번 화면에서만 유지 */ }
     const see = (x) => !x.private || x.by === uid;
     const all = d; d = Object.fromEntries(Object.entries(all).map(([k, l]) => [k, BIN.includes(k) ? l.filter((x) => !x.gone) : l])); d.trash = BIN.flatMap((col) => all[col].filter((x) => x.gone && see(x)).map((x) => ({ ...x, col })));
-    emit({ phase: 'ready', uid, couple: d.couple, me: d.me[uid], closes: d.closes, tx: d.tx.filter(see), plans: d.plans.filter(see), assets: d.assets.filter(see), events: d.events.filter(see), trash: d.trash, invite: null, wait: null, chat: d.chat, photos: Object.fromEntries(Object.entries(d.photos).filter(([, p]) => see(p))
+    emit({ phase: 'ready', uid, couple: { ...d.couple, pics: Object.keys(d.photos).length }, me: d.me[uid], closes: d.closes, tx: d.tx.filter(see), plans: d.plans.filter(see), assets: d.assets.filter(see), events: d.events.filter(see), trash: d.trash, invite: null, wait: null, chat: d.chat, photos: Object.fromEntries(Object.entries(d.photos).filter(([, p]) => see(p))
       .map(([k, p]) => [k, p.url])) });
     d = all;
   }
   setTimeout(() => push(false));
   return {
-    demo: true, needYears() {}, needPhotos() {},
+    demo: true, needMonths() {}, needPhotos() {},
     savePhoto: (pid, blob, meta) => new Promise((done, no) => {
       const f = new FileReader(); f.onerror = no;
       f.onload = () => { d.photos[pid] = { url: f.result, private: false, by: uid, who: 'joint', ...meta }; push(); done(); };

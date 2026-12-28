@@ -44,7 +44,7 @@ const TIDY = {
   plans: (x) => ['income', 'saving', 'fixed', 'budget'].includes(x.kind) && num(x.amount) && MONTH.test(x.start) && (x.end == null || MONTH.test(x.end)) && {
     kind: x.kind, name: str(x.name), amount: x.amount, payer: str(x.payer), start: x.start, end: x.end ?? null, day: Number.isInteger(x.day) && x.day > 0 && x.day < 32 ? x.day : null },
   assets: (x) => x.values && Object.entries(x.values).every(([m, v]) => MONTH.test(m) && num(v)) && { name: str(x.name), cat: str(x.cat), values: x.values },
-  events: (x) => DAY.test(x.date) && { title: str(x.title), date: x.date, time: /^\d\d:\d\d$/.test(x.time) ? x.time : '' },
+  events: (x) => DAY.test(x.date) && { title: str(x.title), date: x.date, time: /^\d\d:\d\d$/.test(x.time) ? x.time : '', ...(['year', 'first'].includes(x.every) && { every: x.every }) },
 };
 export function tidy(kind, x) { const y = TIDY[kind](x); return y ? { ...y, ...base(x) } : null; }
 // 반응과 댓글은 사람마다 따로 잠겨 있다. 누가 썼는지는 서버 규칙이 지킨 칸 이름으로만 안다.

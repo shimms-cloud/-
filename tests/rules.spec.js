@@ -7,7 +7,7 @@ import { doc, collection, query, where, getDoc, getDocs, setDoc, updateDoc, dele
 let env;
 const as = (u) => (u ? env.authenticatedContext(u, { email: `${u}@x.com` }) : env.unauthenticatedContext()).firestore();
 const E = (n = 9) => Bytes.fromUint8Array(new Uint8Array(n));
-const T = (o) => ({ year: '2026', who: 'a', by: 'a', private: false, enc: E(), ...o });
+const T = (o) => ({ month: '2026-12', who: 'a', by: 'a', private: false, enc: E(), ...o });
 const later = (d) => Timestamp.fromMillis(Date.now() + d * 864e5);
 const found = (u, id) => {
   const db = as(u), b = writeBatch(db);
@@ -27,6 +27,8 @@ const join = (u, code, id = 'c', me = { coupleId: id }) => {
   if (me) b.set(doc(db, 'users', u), me, { merge: true });
   return b.commit();
 };
+// 사진은 가계부에 적힌 사진 수와 함께 바뀐다.
+const pic = (u, k, data, cid = 'c', n = data ? 1 : -1) => { const db = as(u), b = writeBatch(db), r = doc(db, 'couples', cid, 'photos', k); if (data) b.set(r, data); else b.delete(r); b.update(doc(db, 'couples', cid), { pics: increment(n), last: k }); return b.commit(); };
 const sweep = (u, id) => {
   const db = as(u), b = writeBatch(db);
   b.delete(doc(db, 'couples', id));
@@ -70,7 +72,7 @@ test('둘이 따로 만들었으면 한쪽이 옮겨 오고, 혼자 쓰던 것�
   await found('x', 'd'); await found('y', 'e'); await inviteTo('x', 'DDDDDDDDDD', 'd'); await inviteTo('y', 'EEEEEEEEEE', 'e'); await allow('x', 'y', 'DDDDDDDDDD'); await allow('y', 'n', 'EEEEEEEEEE');
   await no(join('y', 'DDDDDDDDDD', 'd')); // 옮긴 표시(old) 없이는 안 된다
   await no(sweep('y', 'e')); // 아직 쓰는 가계부는 못 지운다
-  await ok(setDoc(doc(as('y'), 'couples/e/photos/p'), { data: Bytes.fromUint8Array(new Uint8Array(3)), private: false, by: 'y', who: 'joint' }));
+  await ok(pic('y', 'p', { data: E(), private: false, by: 'y', who: 'joint' }, 'e'));
   await ok(join('y', 'DDDDDDDDDD', 'd', { coupleId: 'd', old: 'e' }));
   await no(join('n', 'EEEEEEEEEE', 'e')); // 떠난 사람의 빈집에는 못 들어간다
   await no(setDoc(doc(as('y'), 'users/y'), { old: deleteField() }, { merge: true })); // 지우기 전에는 표시를 못 뗀다
@@ -126,8 +128,8 @@ test('나만 보기는 상대가 읽기·조회·수정·삭제 못 한다', asy
 test('앱이 쓰는 두 조회는 허용된다', async () => {
   for (const u of ['a', 'b']) {
     const col = collection(as(u), 'couples/c/tx');
-    await ok(getDocs(query(col, where('private', '==', false), where('year', '==', '2026'))));
-    await ok(getDocs(query(col, where('private', '==', true), where('by', '==', u), where('year', '==', '2026'))));
+    await ok(getDocs(query(col, where('private', '==', false), where('month', '==', '2026-12'))));
+    await ok(getDocs(query(col, where('private', '==', true), where('by', '==', u), where('month', '==', '2026-12'))));
   }
 });
 test('공동 항목이나 상대 항목은 숨길 수 없다', async () => {
@@ -152,7 +154,7 @@ test('이름·비율은 바꾸되 구성원은 못 바꾼다', async () => {
 test('휴지통: 30일 전에는 완전히 못 지우고, 시각을 속일 수 없다', async () => {
   const at = (u, k = 'tx') => doc(as(u), 'couples/c', k, '1');
   for (const [k, data] of [['tx', T()], ['photos', { data: E(), private: false, by: 'a', who: 'joint' }]]) {
-    await ok(setDoc(at('a', k), data)); await no(deleteDoc(at('b', k)));
+    await ok(k === 'tx' ? setDoc(at('a', k), data) : pic('a', '1', data)); await no(deleteDoc(at('b', k)));
     await no(updateDoc(at('b', k), { gone: later(-31) })); await ok(updateDoc(at('b', k), { gone: serverTimestamp() })); await no(deleteDoc(at('b', k)));
     await ok(updateDoc(at('a', k), { gone: deleteField() }));
     await raw((d) => updateDoc(doc(d, 'couples/c', k, '1'), { gone: later(-31) })); await no(deleteDoc(at('x', k))); await ok(deleteDoc(at('b', k)));
@@ -190,9 +192,18 @@ test('부부 앨범은 둘 다 원해야 바뀐다', async () => {
 test('사진: 없는 사진도 물어볼 수 있고, 숨긴 기록의 사진은 상대에게 안 보인다', async () => {
   const P = (n, o = {}) => ({ data: Bytes.fromUint8Array(new Uint8Array(n)), private: false, by: 'a', who: 'joint', ...o }), at = (u, id = 'p1') => doc(as(u), 'couples/c/photos', id);
   await ok(getDoc(at('b', '2026-12'))); await no(getDoc(at('x', '2026-12')));
-  await no(setDoc(at('a'), P(500001))); await no(setDoc(at('a'), P(9, { data: 'x' }))); await no(setDoc(at('x'), P(9)));
-  await ok(setDoc(at('a'), P(400000))); await ok(getDoc(at('b'))); await no(getDoc(at('x')));
+  await no(pic('a', 'p1', P(200001))); await no(pic('a', 'p1', P(9, { data: 'x' }))); await no(pic('x', 'p1', P(9)));
+  await ok(pic('a', 'p1', P(150000))); await ok(getDoc(at('b'))); await no(getDoc(at('x')));
   await ok(updateDoc(at('a'), { private: true, by: 'a', who: 'a' })); await no(getDoc(at('b'))); await no(deleteDoc(at('b'))); await ok(getDoc(at('a'))); await ok(deleteDoc(at('a')));
+});
+test('사진 수: 세지 않고는 못 올리고, 수를 속이거나 상한을 넘을 수 없다', async () => {
+  const P = { data: E(), private: false, by: 'a', who: 'joint' }, c = (u) => doc(as(u), 'couples/c'), set = (u, k) => setDoc(doc(as(u), 'couples/c/photos', k), P), n = async () => (await raw((d) => getDoc(doc(d, 'couples/c')))).data().pics;
+  await no(set('a', 'p1')); await no(pic('a', 'p1', P, 'c', 0)); await no(pic('a', 'p1', P, 'c', 2)); await ok(pic('a', 'p1', P)); await ok(set('b', 'p1')); await no(set('a', 'p2'));
+  await no(updateDoc(c('a'), { pics: 0 })); await no(updateDoc(c('a'), { pics: increment(-1), last: 'p1' })); await no(updateDoc(c('a'), { pics: increment(-1), last: 'none' })); await no(pic('a', 'p1', P));
+  // 한 번에 두 장을 올리고 한 장만 세거나, 지웠다 다시 올려 공짜로 늘릴 수 없다.
+  const two = () => { const db = as('a'), b = writeBatch(db); for (const k of ['p3', 'p4']) b.set(doc(db, 'couples/c/photos', k), P); b.update(doc(db, 'couples/c'), { pics: increment(1), last: 'p3' }); return b.commit(); };
+  await no(two()); await raw((d) => updateDoc(doc(d, 'couples/c/photos/p1'), { gone: later(-31) })); await ok(pic('b', 'p1', null)); assert.equal(await n(), 0); await no(set('a', 'p1'));
+  await raw((d) => updateDoc(doc(d, 'couples/c'), { pics: 229 })); await ok(pic('a', 'p5', P)); await no(pic('a', 'p6', P));
 });
 test('모르는 컬렉션에는 못 쓴다', () => no(setDoc(doc(as('a'), 'couples/c/etc/1'), T())));
 // ---------- 연결 끊기와 탈퇴 ----------

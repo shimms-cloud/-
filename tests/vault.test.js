@@ -33,3 +33,11 @@ test('댓글 쓴 사람은 내용이 아니라 칸으로 정해진다', () => {
   const r = k.talkOf([['b', { r: '최고', c: [{ by: 'a', text: '둘째', at: 2 }] }], ['a', { c: [{ text: '첫째', at: 1 }] }], ['x', null]]);
   assert.deepEqual(r.comments.map((x) => [x.by, x.text]), [['a', '첫째'], ['b', '둘째']]); assert.equal(r.react.b, '최고');
 });
+
+test('로그인이 막히는 앱 안 브라우저와 아이폰 브라우저를 알아본다', async () => {
+  const { inApp, iosTab } = await import('../public/js/ui.js'), ip = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15';
+  const chrome = 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36';
+  assert.equal(inApp(`${ip} KAKAOTALK 25.1.0`), 'kakao'); assert.equal(inApp(`${ip} Instagram 300.0`), 'other'); assert.equal(inApp('Mozilla/5.0 (Linux; Android 15; wv) Chrome/140'), 'other');
+  assert.equal(inApp(chrome), null); assert.equal(inApp(`${ip} Version/18.0 Safari/604.1`), null);
+  assert.equal(iosTab({ userAgent: ip }), true); assert.equal(iosTab({ userAgent: ip, standalone: true }), false); assert.equal(iosTab({ userAgent: 'Macintosh', maxTouchPoints: 5 }), true); assert.equal(iosTab({ userAgent: 'Macintosh', maxTouchPoints: 0 }), false); assert.equal(iosTab({ userAgent: chrome }), false);
+});

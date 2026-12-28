@@ -94,17 +94,18 @@ export function home(s, ui) {
   });
   // 지난 추억은 가장 최근 기록 바로 뒤에 끼워, 가계부를 먼저 보게 한다.
   feed.splice(1, 0, ...past.map((x) => receipt(s, h, x.t, x.ago)));
-  return `${top(m, '의 우리')}
+  const first = m === c.monthOf(ui.today) ? s.events.filter((e) => e.every === 'first' && e.date <= ui.today) : [];
+  return `${top(m, '의 우리')}${first.map((e) => `<p class="sub">${esc(e.title)}부터 <b>${c.dayCount(e.date, ui.today).toLocaleString('ko-KR')}일째</b></p>`).join('')}
     ${s.couple.ended ? endedBar(s) : ask(s, h) + (h.B ? '' : alone(s))}
     <div class="feed">${book(s, ui, h)}${n ? `<a class="todo" href="#inbox"><span>확인할 결제</span><b>${n}건</b></a>` : ''}
-    <div class="pills"><button class="pill" data-act="card">${mo(m)} 결산</button><button class="pill" data-act="find">기록 찾기</button></div>
+    <div class="pills"><button class="pill" data-act="card">${mo(m)} 결산</button><button class="pill" data-act="card" data-v="${m.slice(0, 4)}">${m.slice(0, 4)}년 결산</button><button class="pill" data-act="find">기록 찾기</button></div>
     ${days.size ? '' : empty(`${mo(m)}에 쓴 돈이 아직 없어요. 가운데 + 버튼을 눌러 적어보세요.`)}${feed.join('')}</div>`;
 }
 export function found(s, ui) {
   const q = ui.q.trim().toLowerCase(), h = helpers(s); if (!q) return '';
   const hit = s.tx.filter((t) => t.year === ui.month.slice(0, 4) && mine(t) && [t.name, t.cat, t.note, ...(t.comments ?? []).map((x) => x.text)].join(' ').toLowerCase().includes(q)).sort(byDate).slice(0, 200);
   const big = hit.filter((t) => isMemory(s, t)), rest = hit.filter((t) => !isMemory(s, t));
-  return hit.length ? `<p class="count">${hit.length}건, 모두 ${won(sum(hit))}</p>${big.map((t) => receipt(s, h, t)).join('')}${rest.length ? small(h, rest) : ''}` : empty('찾는 기록이 없어요. 다른 해의 기록은 그 해로 옮긴 뒤 찾아보세요.');
+  return hit.length ? `<p class="count">${hit.length}건, 모두 ${won(sum(hit))}</p>${big.map((t) => receipt(s, h, t)).join('')}${rest.length ? small(h, rest) : ''}` : s.pending ? empty('한 해 기록을 불러오는 중이에요.') : empty('찾는 기록이 없어요. 다른 해의 기록은 그 해로 옮긴 뒤 찾아보세요.');
 }
 
 export function inbox(s, ui) {
@@ -123,7 +124,7 @@ export function inbox(s, ui) {
 const short = (n) => (n >= 1e5 ? `${Math.round(n / 1e4)}만` : n >= 1e4 ? `${(n / 1e4).toFixed(1).replace('.0', '')}만` : `${Math.max(1, Math.round(n / 1e3))}천`);
 export function cal(s, ui) {
   const h = helpers(s), m = ui.month, [y, mm] = m.split('-').map(Number), first = new Date(y, mm - 1, 1).getDay(), last = new Date(y, mm, 0).getDate(), pic = coverOf(s, m);
-  const list = c.txIn(s.tx, m, 'spend', 'irregular'), due = c.bills(s.plans, m), ev = s.events.filter((e) => c.monthOf(e.date) === m);
+  const list = c.txIn(s.tx, m, 'spend', 'irregular'), due = c.bills(s.plans, m), ev = c.eventsIn(s.events, m);
   const pick = c.monthOf(ui.day ?? '') === m ? ui.day : c.monthOf(ui.today) === m ? ui.today : `${m}-01`;
   const cell = (_, i) => {
     const d = `${m}-${String(i + 1).padStart(2, '0')}`, l = list.filter((t) => t.date === d), t = sum(l), e = ev.filter((x) => x.date === d).length, b = due.filter((x) => x.date === d).length, p = l.find((x) => x.photo && s.photos[x.photo] !== null);
@@ -192,12 +193,12 @@ export function assets(s, ui) {
 
 // ---------- 더보기 ----------
 export function more(s, ui) {
-  const h = helpers(s), hidden = [...s.tx, ...s.plans, ...(married(s) ? s.assets : []), ...s.events].filter((x) => x.private).length;
+  const h = helpers(s);
   const li = (act, t, x) => `<li><button class="row" data-act="${act}"><span>${t}<small>${x}</small></span></button></li>`, a = (to, t, x) => `<li><a class="row" href="#${to}"><span>${t}<small>${x}</small></span></a></li>`;
-  return `${back('더보기', 'home')}<section><ul class="list">${li('album', '앨범 설정', `${married(s) ? '부부' : '커플'} 앨범, ${COLORS.find((x) => x[0] === (s.couple.color ?? 'white'))[1]} 바탕, 이름과 분담 비율`)}${li('photos', '배경과 달 사진', '둘이 같은 사진을 봐요')}${a('trash', '휴지통', '지운 기록과 사진을 30일 안에 되살려요')}${li('pin', '앱 잠금', ui.pinned ? '켜져 있어요. 누르면 바꾸거나 꺼요' : '앱을 열 때 비밀번호 4자리를 물어요')}${ui.demo ? '' : li('code', '복구 코드 보기', '새 휴대폰에서 기록을 열 때 필요해요')}${h.B && !ui.demo ? li('rescue', '상대방 기록 열어주기', '상대방이 복구 코드를 잃어버렸을 때 써요') : ''}
+  return `${back('더보기', 'home')}<section><ul class="list">${li('album', '앨범 설정', `${married(s) ? '부부' : '커플'} 앨범, ${COLORS.find((x) => x[0] === (s.couple.color ?? 'white'))[1]} 바탕, 이름과 분담 비율`)}${li('photos', '배경과 달 사진', '둘이 같은 사진을 봐요')}${li('addFirst', '기념일 넣기', '사귄 날을 넣으면 며칠째인지 세고 100일마다 달력에 표시해요')}${a('trash', '휴지통', '지운 기록과 사진을 30일 안에 되살려요')}${li('pin', '앱 잠금', ui.pinned ? '켜져 있어요. 누르면 바꾸거나 꺼요' : '앱을 열 때 비밀번호 4자리를 물어요')}${ui.demo ? '' : li('code', '복구 코드 보기', '새 휴대폰에서 기록을 열 때 필요해요')}${h.B && !ui.demo ? li('rescue', '상대방 기록 열어주기', '상대방이 복구 코드를 잃어버렸을 때 써요') : ''}
       ${married(s) ? a('tax', '연말정산 카드 비교', '누구 카드로 쓰는 게 유리한지 봐요') : ''}${h.B ? '' : li('invite', '상대방 초대하기', '링크는 하루 동안 쓸 수 있어요') + li('moveIn', '초대받은 링크 넣기', '상대방이 먼저 만든 가계부로 들어가요')}
       ${li('archive', '모두 내려받기', '기록, 예산, 일정, 채팅, 사진을 파일 하나로 받아요')}${ui.demo ? li('reset', '예시 데이터 되돌리기', '눌러보며 바꾼 내용을 처음으로 돌려요') : li('signOut', '로그아웃', '이 기기에 있는 기록과 열쇠도 지워요')}${h.B && !s.couple.ended ? li('end', '연결 끊기', '30일 동안 보기만 되고, 그 뒤에 모두 지워요') : ''}${ui.demo ? '' : li('withdraw', '탈퇴하기', '계정과 내가 숨긴 기록을 바로 지워요')}</ul></section>
-    <section><h2>나만 보기</h2><p>내 항목 중 ${hidden}개를 숨겼어요. 숨긴 항목은 상대방 화면과 합계에서 빠져서 두 사람이 보는 숫자가 다를 수 있어요. 공동 항목은 숨길 수 없어요.</p></section>`;
+    <section><h2>나만 보기</h2><p>숨긴 항목은 상대방 화면과 합계에서 빠져서 두 사람이 보는 숫자가 다를 수 있어요. 공동 항목은 숨길 수 없어요.</p></section>`;
 }
 
 export function trash(s, ui) {
@@ -245,6 +246,10 @@ export const dock = (s, cur, n) => {
 // ---------- 처음 ----------
 const sample = `<div class="rc" aria-hidden="true"><img src="${D.pasta}" alt=""><span class="paper"><span class="l"><b>저녁 파스타</b><span>12.27</span></span><span class="note">비 피하려고 들어갔는데 인생 파스타</span><span class="l sum"><span>둘이서</span><b>46,000원</b></span></span></div>`;
 export const intro = (ui) => `<div class="intro">${sample}<div><h1>둘이 쓰는 가계부,<br>한 달이 지나면 추억 앨범</h1><p>예산과 정산을 함께 챙기고, 기억하고 싶은 지출에는 사진과 한 줄을 붙여요.</p></div>${ui.real ? '<button class="btn" data-act="signIn">구글로 시작하기</button>' : ''}<button class="btn ${ui.real ? 'sub' : ''}" data-act="demo">예시로 둘러보기</button></div>`;
+// 카톡 같은 앱 안에서는 구글 로그인이 안 된다. 주소에 든 초대 열쇠를 지우지 않아야 밖에서 이어진다.
+export const outside = (app, url) => `<div class="intro"><div><h1>Safari나 Chrome에서<br>열어주세요</h1><p>지금은 ${app === 'kakao' ? '카카오톡' : '다른 앱'} 안에서 열려 있어요. 여기서는 구글 로그인이 되지 않아요.</p></div>${app === 'kakao' ? `<a class="btn" href="kakaotalk://web/openExternal?url=${encodeURIComponent(url)}">다른 브라우저로 열기</a>` : ''}<div class="ask"><b>${app === 'kakao' ? '버튼이 안 되면' : '여는 방법'}</b><ol><li>화면의 메뉴(⋮)나 공유 버튼을 눌러요.</li><li><b>다른 브라우저로 열기</b>나 <b>Safari로 열기</b>를 골라요.</li></ol><p>메뉴가 없으면 주소를 복사해서 Safari나 Chrome에 붙여넣으세요.</p><button class="btn sub" data-act="copyHere">주소 복사하기</button></div><button class="link" data-act="demo">예시로 둘러보기</button></div>`;
+// 아이폰 브라우저는 며칠 안 쓰면 열쇠를 지울 수 있고, 홈 화면 앱과 저장 공간도 따로다. 그래서 로그인하기 전에 옮긴다.
+export const install = (link) => `<div class="intro"><div><h1>홈 화면에<br>먼저 추가해주세요</h1><p>아이폰은 브라우저에서 며칠 동안 안 쓰면 기록을 여는 열쇠를 지울 수 있어요. 홈 화면에 추가하면 앱처럼 쓸 수 있고, 로그인도 거기서 한 번만 하면 돼요.</p></div><ol class="ask">${link ? '<li><b>받은 링크를 먼저 복사해요.</b><button class="btn sub" data-act="copyLink">링크 복사하기</button></li>' : ''}<li>화면의 <b>공유</b> 버튼을 눌러요. 안 보이면 메뉴(⋯) 안에 있어요.</li><li><b>홈 화면에 추가</b>를 골라요.</li><li>홈 화면에 생긴 <b>두주머니</b>를 열어요.</li>${link ? '<li>로그인한 뒤 복사한 링크를 붙여넣어요.</li>' : ''}</ol><button class="btn sub" data-act="stay">여기서 그냥 시작하기</button><button class="link" data-act="demo">예시로 둘러보기</button></div>`;
 export const wait = (t, retry) => `<div class="intro"><p>${t}</p>${retry ? '<button class="btn" data-act="reload">다시 시도</button>' : ''}</div>`;
 export const codeBox = (r) => `<p class="codebox">${showCode(r)}</p><button type="button" class="btn sub" data-act="copyCode">코드 복사하기</button>`;
 // 처음 한 번은 복구 코드를 저장했는지 확인하고 넘어간다.

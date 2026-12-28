@@ -1,6 +1,6 @@
 import * as c from './calc.js';
 import * as v from './views.js';
-import { esc } from './ui.js';
+import { esc, inApp, iosTab } from './ui.js';
 import { parse, categorize, learnKey, CATS } from './parse.js';
 import { looksPay, splitPays, parsePay, group } from './pay.js';
 import { demoStore } from './store-demo.js';
@@ -23,7 +23,7 @@ const route = () => { const r = location.hash.slice(1); return !ROUTES.includes(
 function render(force) {
   if (s?.phase === 'ready' && route() === 'chat' && $('#msgs') && view.dataset.chat === s.uid) return liveChat();
   // 글을 쓰는 중에 다시 그리면 한글 조합이 끊긴다. 입력을 마친 뒤로 미룬다.
-  if (!force && view.contains(document.activeElement) && document.activeElement.matches('input,textarea')) { dirty = true; return; }
+  if (!force && view.contains(document.activeElement) && document.activeElement.matches('input,textarea')) { dirty = true; if ($('#found')) $('#found').innerHTML = v.found(s, ui); return; }
   const was = view.contains(document.activeElement) && document.activeElement.closest('[data-act]');
   dirty = false; ui.today = today();
   const ready = s?.phase === 'ready' && s.saved !== false;
@@ -31,14 +31,15 @@ function render(force) {
   document.documentElement.dataset.color = (ready && s.couple.color) || 'white';
   if (!s) view.innerHTML = ui.demo ? v.start(ui) : v.intro(ui);
   else if (s.phase === 'loading') view.innerHTML = v.wait('불러오는 중이에요');
-  else if (s.phase === 'signedOut') view.innerHTML = v.intro(ui);
+  else if (s.phase === 'signedOut') view.innerHTML = iosTab(navigator) && !ui.stay ? v.install(ui.code || ui.rescue) : v.intro(ui);
   else if (s.phase === 'noCouple') view.innerHTML = s.wait ? v.waiting(s) : v.start(ui);
   else if (s.phase === 'locked') view.innerHTML = v.locked(ui);
   else if (!ready) view.innerHTML = v.recovery(s);
   if (!ready) return;
   guard(); refreshTalk();
   const r = route();
-  store.needYears([...new Set([ui.month.slice(0, 4), ui.today.slice(0, 4), c.weekStart(ui.today).slice(0, 4), r === 'tax' ? String(ui.taxYear) : r === 'home' ? String(ui.today.slice(0, 4) - 1) : ui.month.slice(0, 4)])]);
+  const now = c.monthOf(ui.today);
+  store.needMonths([...new Set([ui.month, now, c.addMonth(now, -1), ...(r === 'home' ? [c.addMonth(now, -12)] : []), ...(ui.search ? c.monthsOf(ui.month.slice(0, 4)) : []), ...(r === 'tax' ? c.monthsOf(ui.taxYear) : [])])]);
   const demo = ui.demo ? `<div class="demo"><span>예시 데이터, ${esc(s.couple.names[s.uid])}님 화면</span><button class="link" data-act="swap">상대 화면 보기</button></div>` : '';
   view.innerHTML = demo + v[r](s, ui); const talking = r === 'chat' && !!H().partner; view.dataset.chat = talking ? s.uid : '';
   wantPhotos(); refreshSlots(); nav.hidden = talking;
@@ -83,23 +84,23 @@ function clearError(form) {
   form.querySelectorAll('[aria-invalid]').forEach((i) => { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); });
 }
 const need = (d, ...rules) => { for (const [at, ok, msg] of rules) if (!ok) return { at, msg }; };
-const ERR = { 'permission-denied': '들어갈 수 없어요. 초대가 끝났거나 이미 둘이 쓰는 가계부예요. 새 링크를 받아주세요.', full: '지금은 새 가계부를 만들 수 없어요. 준비한 자리가 모두 찼을 수 있어요. 받은 초대 링크로는 들어갈 수 있어요.', 'own-code': '내가 만든 링크예요. 상대방에게 보내주세요.', paired: '이미 둘이 쓰는 가계부가 있어서 들어갈 수 없어요.', 'bad-photo': '이 사진은 열 수 없어요. 다른 사진을 골라주세요.', 'bad-code': '초대 링크가 취소됐거나 기간이 지났어요. 새 링크를 받아주세요.', frozen: '연결을 끊은 가계부라 보기와 내려받기만 돼요.', 'auth/popup-closed-by-user': '본인 확인을 취소했어요. 아무것도 지우지 않았어요.', 'auth/user-mismatch': '지금 로그인한 계정과 달라요. 같은 계정을 골라주세요.', 'auth/popup-blocked': '팝업이 막혀 본인 확인을 못 했어요. 팝업을 허용한 뒤 다시 해주세요.', refused: '상대방이 거절했거나 초대를 취소했어요.', 'bad-recovery': '복구 코드가 맞지 않아요. 20자리를 다시 확인해주세요.', 'bad-rescue': '이 가계부의 링크가 아니에요. 상대방에게 새로 받아주세요.', 'no-storage': '이 브라우저는 열쇠를 저장할 수 없어요. 시크릿 창이 아닌 Safari나 Chrome에서 열어주세요.', offline: '인터넷에 연결된 뒤 다시 눌러주세요.',
+const ERR = { 'permission-denied': '들어갈 수 없어요. 초대가 끝났거나 이미 둘이 쓰는 가계부예요. 새 링크를 받아주세요.', 'photos-full': `사진은 둘이 합쳐 ${c.MAX_PHOTOS}장까지 올릴 수 있어요. 안 쓰는 사진을 지우면 30일 뒤 휴지통에서 빠지면서 자리가 나요.`, full: '지금은 새 가계부를 만들 수 없어요. 준비한 자리가 모두 찼을 수 있어요. 받은 초대 링크로는 들어갈 수 있어요.', 'own-code': '내가 만든 링크예요. 상대방에게 보내주세요.', paired: '이미 둘이 쓰는 가계부가 있어서 들어갈 수 없어요.', 'bad-photo': '이 사진은 열 수 없어요. 다른 사진을 골라주세요.', 'bad-code': '초대 링크가 취소됐거나 기간이 지났어요. 새 링크를 받아주세요.', frozen: '연결을 끊은 가계부라 보기와 내려받기만 돼요.', 'auth/popup-closed-by-user': '본인 확인을 취소했어요. 아무것도 지우지 않았어요.', 'auth/user-mismatch': '지금 로그인한 계정과 달라요. 같은 계정을 골라주세요.', 'auth/popup-blocked': '팝업이 막혀 본인 확인을 못 했어요. 팝업을 허용한 뒤 다시 해주세요.', refused: '상대방이 거절했거나 초대를 취소했어요.', 'bad-recovery': '복구 코드가 맞지 않아요. 20자리를 다시 확인해주세요.', 'bad-rescue': '이 가계부의 링크가 아니에요. 상대방에게 새로 받아주세요.', 'no-storage': '이 브라우저는 열쇠를 저장할 수 없어요. 시크릿 창이 아닌 Safari나 Chrome에서 열어주세요.', offline: '인터넷에 연결된 뒤 다시 눌러주세요.',
   unavailable: '인터넷 연결을 확인해주세요.', 'auth/unauthorized-domain': '이 주소는 로그인 허용 목록에 없어요. Firebase 인증 설정에 추가해주세요.', 'auth/operation-not-allowed': 'Firebase 인증 설정에서 Google 로그인을 켜주세요.', 'auth/configuration-not-found': 'Firebase에서 인증을 먼저 시작해주세요.' };
 const fail = (e) => toast(ERR[e?.code] ?? ERR[e?.message] ?? `저장하거나 불러오지 못했어요 (${e?.code ?? '알 수 없는 오류'})`);
 
 // ---------- 사진 ----------
-// 무료 저장 공간에 오래 담기도록 긴 쪽 1280px, 300KB 아래로 줄인다.
+// 무료 저장 공간에 오래 담기도록 긴 쪽 1080px, 150KB 아래로 줄인다.
 async function shrink(file) {
   const url = URL.createObjectURL(file), im = new Image();
   try { im.src = url; await im.decode(); } catch { throw new Error('bad-photo'); } finally { URL.revokeObjectURL(url); }
   const cv = document.createElement('canvas');
-  for (let size = 1280, q = 0.8; ; q > 0.55 ? q -= 0.1 : size *= 0.8) {
+  for (let size = 1080, q = 0.8; ; q > 0.55 ? q -= 0.1 : size *= 0.8) {
     const k = Math.min(1, size / Math.max(im.width, im.height));
     cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
     const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(im, 0, 0, cv.width, cv.height);
     const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', q));
     if (!blob) throw new Error('bad-photo');
-    if (blob.size < 3e5) return blob;
+    if (blob.size < 1.5e5) return blob;
   }
 }
 const pid = () => `p${crypto.randomUUID()}`;
@@ -108,7 +109,7 @@ let shot = null; // 기록 시트에서 고른 사진. 저장해야 올라간다
 const slot = (id, t, sub) => `<div class="slot"><h3>${t}</h3><small>${sub}</small>${s.photos[id] ? v.photo(s, id, t) : ''}<div class="pills">${file(id, s.photos[id] ? '바꾸기' : '사진 고르기')}${s.photos[id] ? `<button type="button" class="pill" data-act="dropPhoto" data-id="${id}">빼기</button>` : ''}</div></div>`;
 const slots = () => slot(ui.month, `${Number(ui.month.slice(5))}월 사진`, '달력 맨 위와 이 달 카드에 걸려요') + slot('bg', '둘이 같이 쓰는 배경', '채팅 배경이 되고, 달 사진이 없는 달에도 걸려요');
 function refreshSlots() { const el = $('#slots'); if (el) el.innerHTML = slots(); }
-const photosSheet = () => openSheet('둘의 사진', `<small>누가 바꾸든 두 사람 화면이 같이 바뀌어요.</small><div id="slots">${slots()}</div>`, null, null);
+const photosSheet = () => openSheet('둘의 사진', `<small>누가 바꾸든 두 사람 화면이 같이 바뀌어요. 기록과 채팅 사진까지 ${c.MAX_PHOTOS}장 중 ${s.couple.pics ?? 0}장을 썼어요.</small><div id="slots">${slots()}</div>`, null, null);
 const slotName = (k) => (k === 'bg' ? '함께 쓰는 배경' : `${Number(k.slice(5))}월 사진`);
 const takeDown = (k) => store.dropPhoto(k, slotName(k), ui.today);
 async function picked(input) {
@@ -121,16 +122,22 @@ async function picked(input) {
 }
 function send(body, photo) { store.write([{ col: 'chat', data: { by: s.uid, at: Date.now(), text: body, ...(photo && { photo }) } }]); scrollTo(0, document.documentElement.scrollHeight); }
 
-// 한 달을 한 장으로. 나만 보기로 숨긴 기록은 절대 들어가지 않는다.
-async function drawCard(hide) {
-  const m = ui.month, r = c.memory(s.tx, m), k = c.recap(s.tx, s.plans, m), over = k.spent > k.budget, cv = $('#cardout'), x = cv.getContext('2d'), h = H(), css = getComputedStyle(document.documentElement), ink = '#1f2a37';
-  const pics = c.txIn(s.tx, m).filter((t) => t.photo && !t.private && s.photos[t.photo]).sort((a, b) => a.date.localeCompare(b.date)).slice(-3), cov = v.coverOf(s, m);
+// 한 달이나 한 해를 한 장으로. 나만 보기로 숨긴 기록은 절대 들어가지 않는다.
+let drawn = 0;
+async function drawCard(m, hide) {
+  const my = ++drawn, year = m.length === 4, r = c.memory(s.tx, m), k = c.recap(s.tx, year ? [] : s.plans, m), over = k.spent > k.budget, cv = $('#cardout'), x = cv.getContext('2d'), h = H(), css = getComputedStyle(document.documentElement), ink = '#1f2a37';
+  // 한 달은 최근 사진 세 장, 한 해는 이야기가 많았던 사진 여섯 장
+  const shots = c.txIn(s.tx, m).filter((t) => t.photo && !t.private).sort((a, b) => a.date.localeCompare(b.date)), best = year ? shots.sort((a, b) => c.heat(a) - c.heat(b)).slice(-6) : shots;
+  if (year) store.needPhotos(best.map((t) => t.photo));
+  const pics = best.filter((t) => s.photos[t.photo]).slice(year ? -6 : -3), cov = !year && v.coverOf(s, m);
   const load = async (id) => { const i = new Image(); i.src = s.photos[id]; await i.decode(); return i; };
   const say = [hide ? ['함께 보낸 날', `${r.days}일`] : ['함께 쓴 돈', c.won(r.total)], k.budget ? (hide ? ['함께 쓴 예산', `${k.rate}%`] : [over ? '예산을 넘은 돈' : '남은 예산', c.won(Math.abs(k.budget - k.spent))]) : r.place && [r.place, `${r.visits}번`],
-    k.top && ['가장 많이 쓴 곳', hide ? k.top[0] : `${k.top[0]} ${c.won(k.top[1])}`], r.big && ['기억에 남는 날', r.big.name]].filter(Boolean);
+    k.top && ['가장 많이 쓴 곳', hide ? k.top[0] : `${k.top[0]} ${c.won(k.top[1])}`], year && shots.length && ['남긴 사진', `${shots.length}장`], r.big && ['기억에 남는 날', r.big.name]].filter(Boolean);
   const F = { sans: "'IBM Plex Sans KR',sans-serif", mono: "'Nanum Gothic Coding',monospace", pen: "'Nanum Pen Script',cursive" }, all = say.flat().join('') + (r.big?.note ?? '') + '두주머니 결산';
   await Promise.all([`700 60px ${F.sans}`, `400 40px ${F.mono}`, `700 40px ${F.mono}`, `400 80px ${F.pen}`].map((f) => document.fonts?.load(f, all))).catch(() => {});
   const big = cov && await load(cov), sm = await Promise.all((big ? pics : pics.slice(0, -1)).map((t) => load(t.photo))), hero = big || (pics.length ? await load(pics.at(-1).photo) : null);
+  if (my !== drawn || !cv.isConnected) return;
+  $('#cardwait').textContent = year && s.pending ? '한 해 기록을 모으는 중이에요.' : '';
   const fit = (i, X, Y, W, Q) => { const k = Math.max(W / i.width, Q / i.height), w = W / k, q = Q / k; x.drawImage(i, (i.width - w) / 2, (i.height - q) / 2, w, q, X, Y, W, Q); };
   const put = (t, X, Y, font, size, w = 400, max = 780, align = 'left') => { x.fillStyle = ink; x.textAlign = align; do x.font = `${w} ${size}px ${font}`; while (x.measureText(t).width > max && (size -= 2) > 22); x.fillText(t, X, Y); };
   const X0 = 90, W = 900, Y0 = 70, H1 = hero ? (sm.length ? 380 : 580) : 0, end = 1230;
@@ -140,22 +147,27 @@ async function drawCard(hide) {
   if (hero) fit(hero, X0, Y0, W, H1);
   sm.forEach((im, i) => fit(im, X0 + (i * W) / sm.length + (i ? 6 : 0), Y0 + H1 + 12, W / sm.length - (i ? 6 : 0), 170));
   let y = Y0 + H1 + (sm.length ? 182 : 0) + (hero ? 100 : 160);
-  put(`${Number(m.slice(5))}월 결산`, X0 + 50, y, F.sans, 68, 700); y += 24;
+  put(year ? `${m}년 결산` : `${Number(m.slice(5))}월 결산`, X0 + 50, y, F.sans, 68, 700); y += 24;
   if (r.big?.note) { put(r.big.note, X0 + 50, y + 66, F.pen, 74); y += 100; }
   x.strokeStyle = '#8b95a1'; x.lineWidth = 3; x.setLineDash([12, 9]); x.beginPath(); x.moveTo(X0 + 50, y); x.lineTo(X0 + W - 50, y); x.stroke(); x.setLineDash([]);
   say.forEach(([a, b], i) => { const Y = y + 62 + i * 60; put(a, X0 + 50, Y, F.mono, 40, 400, 420); put(b, X0 + W - 50, Y, F.mono, 40, 700, 370, 'right'); });
   put(h.us, X0 + 50, end - 26, F.mono, 30, 400, 480); put('두주머니', X0 + W - 50, end - 26, F.sans, 32, 700, 300, 'right');
 }
-function cardSheet() {
-  const off = c.txIn(s.tx, ui.month).some((t) => t.private);
-  openSheet(`${Number(ui.month.slice(5))}월 결산`, `<canvas id="cardout" width="1080" height="1350" role="img" aria-label="이 달의 예산 결과와 사진을 모은 카드"></canvas>${check('hide', '금액 숨기기', off ? '나만 보기로 숨긴 기록은 들어가지 않아요' : '', true)}<small>둘이 함께 쓴 공동 지출로 만들어요.</small>`, async () => {
-    const blob = await new Promise((r) => $('#cardout').toBlob(r, 'image/jpeg', 0.92)), f = new File([blob], `두주머니-${ui.month}.jpg`, { type: 'image/jpeg' });
+let recard = null; // 기록과 사진이 뒤늦게 도착하면 열어둔 카드를 다시 그린다
+function cardSheet(b) {
+  const m = b.dataset.v || ui.month, year = m.length === 4;
+  if (year) store.needMonths(c.monthsOf(m));
+  const off = c.txIn(s.tx, m).some((t) => t.private);
+  openSheet(year ? `${m}년 결산` : `${Number(m.slice(5))}월 결산`, `<canvas id="cardout" width="1080" height="1350" role="img" aria-label="${year ? '한 해의 기록' : '이 달의 예산 결과'}와 사진을 모은 카드"></canvas><p id="cardwait" role="status"></p>${check('hide', '금액 숨기기', off ? '나만 보기로 숨긴 기록은 들어가지 않아요' : '', true)}<small>둘이 함께 쓴 공동 지출로 만들어요.</small>`, async () => {
+    if (year && s.pending) return toast('한 해 기록을 모으는 중이에요. 잠시 뒤 다시 눌러주세요.') ?? true;
+    const blob = await new Promise((r) => $('#cardout').toBlob(r, 'image/jpeg', 0.92)), f = new File([blob], `두주머니-${m}.jpg`, { type: 'image/jpeg' });
     if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] }).catch((e) => { if (e.name !== 'AbortError') throw e; });
     else { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: f.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('카드 이미지를 저장했어요.'); }
     return true;
   }, '이미지로 내보내기');
-  $('[name=hide]', sheet).onchange = (e) => drawCard(e.target.checked).catch(fail);
-  return drawCard(true);
+  $('[name=hide]', sheet).onchange = () => recard().catch(fail);
+  recard = () => drawCard(m, $('[name=hide]', sheet).checked);
+  return recard();
 }
 
 // ---------- 입력 시트 ----------
@@ -262,12 +274,12 @@ function addSheet() {
   if (!matchMedia('(pointer:coarse)').matches) $('#draft').focus();
 }
 
-function eventSheet(e, date = e?.date) {
-  const x = e ?? { title: '', time: '', who: 'joint' };
-  openSheet(e ? '일정 고치기' : '일정 넣기', `${text('title', '무슨 일정인가요', x.title)}<div class="two">${field('날짜', `<input type="date" name="date" value="${date}">`)}${field('시간 (없어도 돼요)', `<input type="time" name="time" value="${esc(x.time)}">`)}</div>${seg('who', '누구 일정인가요', people(), x.who)}${priv(x.private)}${del(e?.id)}`, (d) => {
+function eventSheet(e, date = e?.date, first) {
+  const x = e ?? { title: first ? '사귄 날' : '', time: '', who: 'joint', every: first && 'first' };
+  openSheet(e ? '일정 고치기' : '일정 넣기', `${text('title', '무슨 일정인가요', x.title)}<div class="two">${field('날짜', `<input type="date" name="date" value="${date}">`)}${field('시간 (없어도 돼요)', `<input type="time" name="time" value="${esc(x.time)}">`)}</div>${seg('every', '반복', [['', '한 번'], ['year', '매년'], ['first', '며칠째인지 세기']], x.every || '')}${seg('who', '누구 일정인가요', people(), x.who)}${priv(x.private)}${del(e?.id)}`, (d) => {
     const bad = need(d, ['title', d.title.trim(), '일정을 적어주세요.'], ['date', d.date, '날짜를 골라주세요.']);
     if (bad) return bad;
-    store.write([{ col: 'events', id: e?.id, data: { title: d.title.trim(), date: d.date, time: d.time, ...owner(d, e) } }]);
+    store.write([{ col: 'events', id: e?.id, data: { title: d.title.trim(), date: d.date, time: d.time, ...(d.every && { every: d.every }), ...owner(d, e) } }]);
     ui.day = d.date;
   });
   onDelete = () => store.write([{ col: 'events', id: e.id, data: null }]);
@@ -437,7 +449,7 @@ async function archive() {
   const files = [
     ['기록.csv', csv([['날짜', '종류', '내용', '분류', '금액', '누구', '낸 사람', '나만 보기', '한 줄', '댓글', '사진'], ...all.map((t) => [t.date, T[t.type], t.name, t.cat, t.amount, h.name(t.who), payer(t.payer), hide(t), t.note, (t.comments ?? []).map((x) => `${h.name(x.by)}: ${x.text}`).join(' / '), t.photo ? `${t.photo}.jpg` : ''])])],
     ['예산과 고정비.csv', csv([['종류', '이름', '한 달 금액', '누구', '낸 사람', '나가는 날', '시작', '끝', '나만 보기'], ...s.plans.map((p) => [v.KINDS[p.kind], p.name, p.amount, h.name(p.who), payer(p.payer), p.day, p.start, p.end, hide(p)])])],
-    ['일정.csv', csv([['날짜', '시간', '일정', '누구', '나만 보기'], ...s.events.map((e) => [e.date, e.time, e.title, h.name(e.who), hide(e)])])],
+    ['일정.csv', csv([['날짜', '시간', '일정', '반복', '누구', '나만 보기'], ...s.events.map((e) => [e.date, e.time, e.title, { year: '매년', first: '며칠째인지 세기' }[e.every], h.name(e.who), hide(e)])])],
     ...(v.married(s) ? [['자산.csv', csv([['달', '이름', '종류', '금액', '누구', '나만 보기'], ...s.assets.flatMap((x) => Object.entries(x.values).sort().map(([m, n]) => [m, x.name, x.cat, n, h.name(x.who), hide(x)]))])]] : []),
     ['채팅.csv', csv([['시각', '누구', '내용', '사진'], ...chat.map((x) => [new Date(x.at).toLocaleString('ko-KR'), h.name(x.by), x.text, x.photo ? `${x.photo}.jpg` : ''])])],
     ...photos.map(([id, u]) => [`사진/${id}.jpg`, u])];
@@ -475,6 +487,7 @@ const acts = {
   owner: (b) => { ui.owner = b.dataset.v; render(true); },
   taxYear: (b) => { ui.taxYear = Number(b.dataset.v); render(true); },
   taxFill: () => {
+    if (s.pending) return toast('한 해 기록을 불러오는 중이에요. 잠시 뒤 다시 눌러주세요.');
     const h = H(), patch = {};
     for (const w of [h.A, h.B].filter(Boolean)) {
       const mine = s.tx.filter((t) => t.year === String(ui.taxYear) && ['spend', 'irregular'].includes(t.type) && t.payer === w);
@@ -485,7 +498,7 @@ const acts = {
   photos: photosSheet, card: cardSheet,
   dropPhoto: (b) => takeDown(b.dataset.id),
   unsend: (b) => { const x = find('chat', b.dataset.id); store.write([{ col: 'chat', id: x.id, data: null }, ...(x.photo ? [{ col: 'photos', id: x.photo, data: null }] : [])]); },
-  add: quickSheet, addMany: addSheet, keep: (b) => { const t = find('tx', b.dataset.id); if (t) txSheet(t); }, limits: limitsSheet, event: (b) => eventSheet(find('events', b.dataset.id)), addEvent: (b) => eventSheet(null, b.dataset.v),
+  add: quickSheet, addMany: addSheet, keep: (b) => { const t = find('tx', b.dataset.id); if (t) txSheet(t); }, limits: limitsSheet, event: (b) => eventSheet(find('events', b.dataset.id)), addEvent: (b) => eventSheet(null, b.dataset.v), addFirst: () => eventSheet(null, ui.today, true),
   react: (b) => { const t = find('tx', b.dataset.id); store.write([{ col: 'tx', id: t.id, react: t.react?.[s.uid] === b.dataset.v ? '' : b.dataset.v }]); },
   say: (b) => {
     const el = $('#say'), body = el.value.trim(); if (!body) return el.focus();
@@ -519,6 +532,8 @@ const acts = {
   stopWait: () => { store.stopWait(); render(true); },
   restore: async (b) => { await store.restore(s.trash.find((x) => x.id === b.dataset.id), ui.today); toast('되살렸어요.'); },
   code: () => openSheet('복구 코드', `${v.codeBox(s.recovery)}<p>새 휴대폰이나 다른 브라우저에서 기록을 열 때 써요. 다른 사람에게 보여주지 마세요.</p>`, null, null),
+  stay: () => { ui.stay = true; render(true); }, copyLink: async () => { await navigator.clipboard.writeText(ui.code || ui.rescue); toast('복사했어요. 홈 화면에 추가한 앱에서 붙여넣으세요.'); },
+  copyHere: async () => { await navigator.clipboard.writeText(location.href); toast('복사했어요. Safari나 Chrome 주소창에 붙여넣으세요.'); },
   copyCode: async () => { await navigator.clipboard.writeText(v.showCode(s.recovery)); toast('복사했어요. 안전한 곳에 붙여넣어 두세요.'); },
   rescue: () => openSheet('상대방 기록 열어주기', '<p>상대방이 복구 코드를 잃어버렸을 때, 함께 쓴 기록을 다시 열 수 있는 링크를 보내요.</p><p class="ask"><b>상대방에게만 보내주세요.</b> 이 링크에는 우리 기록의 열쇠가 들어 있어요. 상대방 계정으로 로그인해야 열려요.</p>', () => share('두주머니 기록을 여는 링크예요.', `${location.origin}/#open-${store.rescueKey()}`), '링크 보내기'),
   pin: pinSheet, newPin, dropPin: () => { dropPin(); shut(); toast('앱 잠금을 껐어요.'); render(true); }, digit: (b) => digit(b.dataset.v), shutPad: () => { lockBox.close(); render(true); },
@@ -536,7 +551,7 @@ const acts = {
   swap: () => store.swap(), reset: () => { store.reset(); toast('예시 데이터를 되돌렸어요.'); },
 };
 // 다 적은 뒤에야 안 된다고 하지 않게, 적는 창을 열 때 먼저 알린다.
-const WRITES = new Set(['add', 'addMany', 'addTx', 'addEvent', 'addPlan', 'addAsset', 'photos', 'limits', 'album']);
+const WRITES = new Set(['add', 'addMany', 'addTx', 'addEvent', 'addFirst', 'addPlan', 'addAsset', 'photos', 'limits', 'album']);
 document.addEventListener('click', async (e) => {
   if (e.target === sheet) return shut();
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -577,7 +592,7 @@ document.addEventListener('submit', async (e) => {
       clearLink(); history.replaceState(null, '', '#home'); document.activeElement?.blur?.(); render(true); scrollTo(0, 0);
       return;
     }
-    if (f.dataset.form === 'saved') { if (d.ok !== 'on') return showError(f, { at: 'ok', msg: '저장했는지 확인해주세요.' }); store.savedCode(); render(true); scrollTo(0, 0); return; }
+    if (f.dataset.form === 'saved') { if (d.ok !== 'on') return showError(f, { at: 'ok', msg: '저장했는지 확인해주세요.' }); store.savedCode(); navigator.storage?.persist?.(); render(true); scrollTo(0, 0); return; }
     if (f.dataset.form === 'unlock') return await store.unlock(d.code);
     if (f.dataset.form === 'rescue') { const key = readRescue(d.link); if (!key) return showError(f, { at: 'link', msg: '상대방이 보낸 링크를 그대로 붙여넣어주세요.' }); await store.rescue(key); kept.set(''); return; }
     const r = await onSubmit(d);
@@ -589,7 +604,7 @@ document.addEventListener('submit', async (e) => {
 });
 
 // ---------- 시작 ----------
-const emit = (next) => { s = { ...next }; render(); if (s.phase !== 'ready' || s.saved === false || ui.demo) return;
+const emit = (next) => { s = { ...next }; render(); if (sheet.open && $('#cardout')) recard().catch(fail); if (s.phase !== 'ready' || s.saved === false || ui.demo) return;
   if (ui.code && !ui.entered) openedLink();
   const req = s.invite?.req; if (req && s.invite.code !== knocked && !sheet.open) knock();
   if (!req && $('#knock')) shut();
@@ -598,14 +613,16 @@ async function boot() {
   const host = location.hostname, hosted = /\.(web\.app|firebaseapp\.com)$/.test(host);
   // 로그인이 막히지 않도록 인증 주소와 같은 firebaseapp.com으로 모은다.
   if (host.endsWith('.web.app') && !host.includes('--')) return location.replace(`https://${host.replace('.web.app', '.firebaseapp.com')}/${location.hash}`);
-  // 링크 속 열쇠가 주소창과 방문 기록에 남지 않게 바로 지운다.
-  if (readInvite(location.hash) || readRescue(location.hash)) { kept.set(location.href); history.replaceState(null, '', '#home'); }
-  const link = kept.get(); if (readInvite(link)) { ui.code = link; ui.joining = true; } else if (readRescue(link)) ui.rescue = link;
   view.innerHTML = v.wait('불러오는 중이에요');
   let config = null;
   try { const r = await fetch('/__/firebase/init.json'); if (r.ok) config = await r.json(); } catch { /* Firebase 밖에서 연 경우 */ }
   // 실제 주소에서 설정을 못 읽었을 때 예시 화면을 보여주면 진짜 기록을 잃을 수 있다.
   if (!config?.apiKey && hosted) { view.innerHTML = v.wait('서버에 연결하지 못했어요. 인터넷을 확인해주세요.', true); return; }
+  const app = config?.apiKey && inApp(navigator.userAgent);
+  if (app) { view.innerHTML = v.outside(app, location.href); return; }
+  // 링크 속 열쇠가 주소창과 방문 기록에 남지 않게 지운다.
+  if (readInvite(location.hash) || readRescue(location.hash)) { kept.set(location.href); history.replaceState(null, '', '#home'); }
+  const link = kept.get(); if (readInvite(link)) { ui.code = link; ui.joining = true; } else if (readRescue(link)) ui.rescue = link;
   if (config?.apiKey) {
     ui.real = true;
     const { firebaseStore } = await import('./store-firebase.js');

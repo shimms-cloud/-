@@ -104,6 +104,14 @@ service cloud.firestore {
           || (changed().hasOnly(['ended', 'endedBy', 'back']) && resource.data.get('back', uid()) != uid()
             && !request.resource.data.keys().hasAny(['ended', 'endedBy', 'back'])));
 
+      // 사진 수. 사진을 올리거나 지우는 요청과 함께일 때만 하나씩 바뀐다.
+      // 앱은 200장에서 막는다. 뺀 사진의 휴지통 사본이 들어갈 자리로 30장을 더 둔다.
+      function photoPath(p) { return /databases/$(db)/documents/couples/$(id)/photos/$(p); }
+      allow update: if request.auth != null && uid() in resource.data.members && !('ended' in resource.data) && changed().hasOnly(['pics', 'last'])
+        && request.resource.data.last is string
+        && ((request.resource.data.pics == resource.data.get('pics', 0) + 1 && request.resource.data.pics <= 230 && !exists(photoPath(request.resource.data.last)) && existsAfter(photoPath(request.resource.data.last)))
+          || (request.resource.data.pics == resource.data.get('pics', 0) - 1 && exists(photoPath(request.resource.data.last)) && !existsAfter(photoPath(request.resource.data.last))));
+
       // 이름과 분담 비율 수정
       allow update: if request.auth != null && uid() in resource.data.members && !('ended' in resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['names', 'ratio', 'limits', 'read', 'type', 'color', 'want', 'invite'])
@@ -166,19 +174,19 @@ service cloud.firestore {
 
       // 사진은 유료 저장소 대신 줄여서 문서에 담는다. 기록을 숨기면 그 사진도 같이 숨는다.
       match /photos/{photo} {
-        function fits(d) { return d.keys().hasOnly(['data', 'private', 'by', 'who', 'gone']) && d.data is bytes && d.data.size() <= 500000 && owned(d) && signed() && binned(); }
+        function fits(d) { return d.keys().hasOnly(['data', 'private', 'by', 'who', 'gone']) && d.data is bytes && d.data.size() <= 200000 && owned(d) && signed() && binned(); }
         allow get: if member(id) && (resource == null || seen(resource.data));
         allow list: if member(id) && (seen(resource.data) || over());
         allow delete: if member(id) && (over() || (seen(resource.data) && ((resource.data.by == uid() && (resource.data.private || live())) || (expired() && live()) || alone())));
-        allow create: if live() && fits(request.resource.data);
+        allow create: if live() && fits(request.resource.data) && getAfter(couplePath(id)).data.last == photo && getAfter(couplePath(id)).data.pics == book().get('pics', 0) + 1;
         allow update: if live() && seen(resource.data) && fits(request.resource.data);
       }
 
       match /{kind}/{item} {
         function known() { return kind in ['tx', 'plans', 'assets', 'events']; }
         function valid(d) {
-          return d.keys().hasOnly(['private', 'by', 'who', 'enc', 'year', 'gone', 'talk']) && small(d.enc) && owned(d) && signed() && binned()
-            && d.get('year', '') is string && d.get('year', '').size() <= 4;
+          return d.keys().hasOnly(['private', 'by', 'who', 'enc', 'month', 'gone', 'talk']) && small(d.enc) && owned(d) && signed() && binned()
+            && d.get('month', '') is string && d.get('month', '').size() <= 7;
         }
         // 반응과 댓글은 사람마다 한 칸. 남의 칸은 쓰거나 고칠 수 없다.
         function talkOk(old, d) {

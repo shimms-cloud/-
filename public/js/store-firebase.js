@@ -1,5 +1,6 @@
 import * as fb from '../vendor/firebase.js';
 import * as v from './vault.js';
+import { MAX_PHOTOS } from './calc.js';
 
 export function firebaseStore(config, emit, onError) {
   const app = fb.initializeApp(config);
@@ -11,10 +12,10 @@ export function firebaseStore(config, emit, onError) {
     fb.connectFirestoreEmulator(db, '127.0.0.1', 8080);
   }
 
-  const EMPTY = () => ({ couple: null, me: {}, tx: [], plans: [], assets: [], events: [], trash: [], chat: [], photos: {}, closes: {}, invite: null, wait: null, saved: true, recovery: '' });
+  const EMPTY = () => ({ couple: null, me: {}, tx: [], plans: [], assets: [], events: [], trash: [], chat: [], photos: {}, closes: {}, invite: null, wait: null, saved: true, recovery: '', pending: 0 });
   const s = { phase: 'loading', uid: null, ...EMPTY() };
   const KINDS = ['tx', 'plans', 'assets', 'events'], MONTH30 = 30 * 864e5;
-  let subs = [], buckets = {}, years = new Set(), cid = null, shown = null, entering = false, asked = new Set(), tick = 0, sweeping = false, keys = null, meBusy = 0, invStop = null, waitStop = null, queue = Promise.resolve();
+  let subs = [], buckets = {}, months = new Set(), have = new Set(), cid = null, shown = null, entering = false, asked = new Set(), tick = 0, sweeping = false, keys = null, meBusy = 0, invStop = null, waitStop = null, queue = Promise.resolve();
   const fail = (e) => { console.error(e); onError(e); };
   const cref = (...p) => fb.doc(db, 'couples', cid, ...p), uref = () => fb.doc(db, 'users', s.uid), now = () => fb.serverTimestamp();
   const B = (u8) => fb.Bytes.fromUint8Array(u8);
@@ -30,7 +31,7 @@ export function firebaseStore(config, emit, onError) {
 
   function stop() {
     subs.forEach((f) => f()); invStop?.(); waitStop?.(); invStop = waitStop = null;
-    subs = []; buckets = {}; years = new Set(); asked = new Set(); cid = null; keys = null;
+    subs = []; buckets = {}; months = new Set(); have = new Set(); asked = new Set(); cid = null; keys = null;
     Object.values(s.photos).forEach((u) => u && URL.revokeObjectURL(u));
     Object.assign(s, EMPTY());
   }
@@ -57,9 +58,11 @@ export function firebaseStore(config, emit, onError) {
   }
   // 규칙이 막은 항목이 섞이면 조회 전체가 거부되므로 공개/내 비공개를 따로 듣는다.
   function listen(kind, ...extra) {
-    const base = fb.collection(db, 'couples', cid, kind);
+    const base = fb.collection(db, 'couples', cid, kind), first = new Set();
     for (const part of [[fb.where('private', '==', false)], [fb.where('private', '==', true), fb.where('by', '==', s.uid)]]) {
+      s.pending++;
       const m = follow(fb.query(base, ...part, ...extra), (d) => readItem(kind, d), () => {
+        if (!first.has(part)) { first.add(part); s.pending--; }
         const all = new Map(buckets[kind].flatMap((x) => [...x]));
         s[kind] = [...all.values()].filter((x) => !x.gone);
         s.trash = KINDS.flatMap((k) => [...new Map((buckets[k] ?? []).flatMap((x) => [...x])).values()].filter((x) => x.gone).map((x) => ({ ...x, col: k })));
@@ -69,13 +72,15 @@ export function firebaseStore(config, emit, onError) {
     }
   }
   // 30일이 지난 것은 앱을 열 때 지운다. 규칙이 그전에는 막는다. 시계가 조금 달라도 되게 1시간 늦춘다.
+  // 사진을 지울 때는 사진 수도 함께 줄인다.
+  const less = (b, id) => { b.delete(cref('photos', id)); b.update(cref(), { pics: fb.increment(-1), last: id }); have.delete(id); };
   const purged = new Set();
   function purge() {
     if (s.couple?.ended) return;
     const old = s.trash.filter((x) => x.gone < Date.now() - MONTH30 - 36e5 && !purged.has(x.id));
     for (const x of old) {
       purged.add(x.id);
-      fb.deleteDoc(cref(x.col, x.id)).catch(() => {}); if (x.photo) fb.deleteDoc(cref('photos', x.photo)).catch(() => {});
+      fb.deleteDoc(cref(x.col, x.id)).catch(() => {}); if (x.photo) { const b = fb.writeBatch(db); less(b, x.photo); b.commit().catch(() => {}); }
     }
   }
   function followInvite(code) {
@@ -107,7 +112,7 @@ export function firebaseStore(config, emit, onError) {
   }
   function rest() {
     const id = cid;
-    listen('plans'); listen('assets'); listen('events'); listen('tx', fb.where('year', '==', 'gone'));
+    listen('plans'); listen('assets'); listen('events'); listen('tx', fb.where('month', '==', 'gone'));
     follow(fb.collection(db, 'couples', id, 'closes'), async (d) => {
       const x = await v.open(keys.c[id], at('closes', d.id), d.data().enc.toUint8Array());
       return Number.isFinite(x.ratio) ? { ratio: x.ratio, sent: x.sent === true, by: String(x.by), date: String(x.date) } : null;
@@ -116,7 +121,7 @@ export function firebaseStore(config, emit, onError) {
       const { by, at: when, enc } = d.data(), x = await v.open(keys.c[id], at('chat', d.id), enc.toUint8Array());
       return { id: d.id, by, at: when, text: String(x.text ?? ''), ...(x.photo && { photo: String(x.photo) }) };
     }, (m) => { s.chat = [...m.values()].sort((a, b) => a.at - b.at); });
-    if (shown) api.needYears(shown);
+    if (shown) api.needMonths(shown);
   }
 
   fb.getRedirectResult(auth).catch(fail);
@@ -142,7 +147,8 @@ export function firebaseStore(config, emit, onError) {
     // 사본과 서버 값이 같으면 다시 알려주지 않으므로 사본만 보고도 시작한다. 지우는 일은 서버가 다시 확인한다.
     if (raw.old && !sweeping && !entering && !d.metadata.hasPendingWrites) sweep(raw.old);
     // 오프라인 캐시가 비어 있을 때 "처음 온 사람"으로 착각하지 않게 한다. 사본이 있으면 서버 값과 같을 때 다시 알려주지 않으므로 사본을 믿는다.
-    if (!raw.coupleId && (d.exists() || !d.metadata.fromCache)) s.phase = 'noCouple';
+    // 떠나는 중이면 서버가 다 지운 뒤 새로 고침으로 넘어간다.
+    if (!raw.coupleId && !entering && (d.exists() || !d.metadata.fromCache)) s.phase = 'noCouple';
     emit(s);
   }
 
@@ -301,10 +307,11 @@ export function firebaseStore(config, emit, onError) {
       keep('join', { code, key, name }); follow1({ code, key, name }); emit(s);
     },
     stopWait() { waitStop?.(); waitStop = null; s.wait = null; keep('join', null); emit(s); },
-    needYears(list) {
+    // 무료 읽기 횟수를 모두가 나눠 쓰므로 화면에 필요한 달만 읽는다.
+    needMonths(list) {
       shown = list;
       if (!cid) return;
-      for (const y of list) if (!years.has(y)) { years.add(y); listen('tx', fb.where('year', '==', y)); }
+      for (const m of list) if (!months.has(m)) { months.add(m); listen('tx', fb.where('month', '==', m)); }
     },
     // 화면에 나온 사진만 하나씩 받는다. 받은 사진은 기기에 남아 다시 내려받지 않는다.
     needPhotos(ids) {
@@ -313,6 +320,7 @@ export function firebaseStore(config, emit, onError) {
         asked.add(id);
         let chain = Promise.resolve();
         subs.push(fb.onSnapshot(cref('photos', id), (d) => {
+          if (d.exists()) have.add(id);
           chain = chain.then(async () => {
             const u = await photoBytes(id, d.data()).catch(() => null);
             if (s.photos[id]) URL.revokeObjectURL(s.photos[id]);
@@ -323,25 +331,27 @@ export function firebaseStore(config, emit, onError) {
         }, (e) => { asked.delete(id); s.photos[id] = null; if (e.code !== 'permission-denied') fail(e); }));
       }
     },
-    savePhoto: async (id, blob, meta) => { open4write(); return putPhoto(id, new Uint8Array(await blob.arrayBuffer()), meta); },
+    savePhoto: async (id, blob, meta) => { open4write(); if (fresh(id) && s.couple.pics >= MAX_PHOTOS) throw new Error('photos-full'); return putPhoto(id, new Uint8Array(await blob.arrayBuffer()), meta); },
     // 달력이나 배경에서 뺀 사진은 사본을 만들어 휴지통에 둔다.
     async dropPhoto(slot, name, date) {
       open4write();
       const id = `p${crypto.randomUUID()}`, u = await photoBytes(slot);
       await putPhoto(id, u, {}, { gone: now() });
       const tx = fb.doc(fb.collection(db, 'couples', cid, 'tx'));
-      fb.setDoc(tx, { ...(await sealed('tx', tx.id, { type: 'photo', name, amount: 0, date, who: 'joint', private: false, photo: id, slot })), year: 'gone', gone: now() }).catch(fail);
+      fb.setDoc(tx, { ...(await sealed('tx', tx.id, { type: 'photo', name, amount: 0, date, who: 'joint', private: false, photo: id, slot })), month: 'gone', gone: now() }).catch(fail);
       fb.updateDoc(cref('photos', slot), { gone: now() }).catch(fail);
     },
     async restore(x, today) {
       open4write();
       if (x.type === 'photo') {
-        const u = await photoBytes(x.photo);
-        if (s.photos[x.slot]) await api.dropPhoto(x.slot, x.name, today);
+        const u = await photoBytes(x.photo), now0 = await fb.getDoc(cref('photos', x.slot)).catch(() => null);
+        // 그 자리에 다른 사진이 걸려 있으면 휴지통으로 옮긴다. 지금 화면에 없는 달일 수도 있어 직접 확인한다.
+        if (now0?.exists()) have.add(x.slot);
+        if (now0?.exists() && !now0.data().gone) await api.dropPhoto(x.slot, x.name, today);
         await putPhoto(x.slot, u);
         return fb.updateDoc(cref('tx', x.id), await sealed('tx', x.id, { ...x, type: 'restored' })).catch(fail);
       }
-      fb.updateDoc(cref(x.col, x.id), { gone: fb.deleteField(), ...(x.col === 'tx' && { year: x.date.slice(0, 4) }) }).catch(fail);
+      fb.updateDoc(cref(x.col, x.id), { gone: fb.deleteField(), ...(x.col === 'tx' && { month: x.date.slice(0, 7) }) }).catch(fail);
       if (x.photo) fb.updateDoc(cref('photos', x.photo), { gone: fb.deleteField() }).catch(() => {});
     },
     // 잠그는 순간만 기다리고 서버 응답은 기다리지 않는다. 인터넷이 없어도 화면은 바로 바뀐다.
@@ -356,12 +366,13 @@ export function firebaseStore(config, emit, onError) {
             b.update(ref, { [`talk.${s.uid}`]: B(await v.seal(keys.c[cid], `${at(col, id)}/${s.uid}`, mine)) });
           } else if (patch) await putPhoto(id, await photoBytes(id), patch);
           else if (KINDS.includes(col)) {
-            if (data) b.set(ref, { ...(await sealed(col, ref.id, data)), ...(col === 'tx' && { year: data.date.slice(0, 4) }) }, { merge: true });
+            if (data) b.set(ref, { ...(await sealed(col, ref.id, data)), ...(col === 'tx' && { month: data.date.slice(0, 7) }) }, { merge: true });
             else {
-              b.update(ref, { gone: now(), ...(col === 'tx' && { year: 'gone' }) });
+              b.update(ref, { gone: now(), ...(col === 'tx' && { month: 'gone' }) });
               const pic = col === 'tx' && s.tx.find((x) => x.id === id)?.photo; if (pic) fb.updateDoc(cref('photos', pic), { gone: now() }).catch(() => {});
             }
-          } else if (!data) b.delete(ref);
+          } else if (col === 'photos') less(b, id);
+          else if (!data) b.delete(ref);
           else { const { by, at: when, ...rest } = data; b.set(ref, col === 'chat' ? { by, at: when, enc: B(await v.seal(keys.c[cid], at(col, ref.id), rest)) } : { enc: B(await v.seal(keys.c[cid], at(col, ref.id), data)) }); }
         }
         b.commit().catch(fail);
@@ -411,8 +422,13 @@ export function firebaseStore(config, emit, onError) {
     const known = s[col].find((x) => x.id === id);
     return { private: hidden, who, by: hidden ? s.uid : known?.by ?? s.uid, enc: B(await v.seal(keyFor(hidden), at(col, id), rest)) };
   }
+  // 처음 올리는 사진인지. 새 사진만 수를 센다.
+  const fresh = (id) => !have.has(id) && ![...s.tx, ...s.trash].some((t) => t.photo === id);
   async function putPhoto(id, u, { private: hidden = false, who = 'joint' } = {}, extra) {
-    fb.setDoc(cref('photos', id), { data: B(await v.sealBytes(keyFor(hidden), at('photos', id), u)), private: hidden, by: s.uid, who, ...extra }).catch(fail);
+    const data = B(await v.sealBytes(keyFor(hidden), at('photos', id), u)), b = fb.writeBatch(db);
+    b.set(cref('photos', id), { data, private: hidden, by: s.uid, who, ...extra });
+    if (fresh(id)) b.update(cref(), { pics: fb.increment(1), last: id });
+    have.add(id); b.commit().catch(fail);
   }
   async function photoBytes(id, d) { d ??= (await fb.getDoc(cref('photos', id))).data(); return v.openBytes(keyFor(d.private), at('photos', id), d.data.toUint8Array()); }
   return api;

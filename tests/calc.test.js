@@ -91,3 +91,19 @@ test('결산: 공동으로 쓴 공개 지출만 예산과 견준다', () => {
   assert.deepEqual(c.recap(l, P, '2026-12'), { budget: 50000, spent: 60000, rate: 120, top: ['식비', 40000] });
   assert.deepEqual(c.recap([], [], '2026-12'), { budget: 0, spent: 0, rate: null, top: null });
 });
+
+test('기념일: 해마다 오고, 처음 만난 날은 주년과 100일마다 나온다', () => {
+  const first = { id: 'f', title: '사귄 날', date: '2026-01-01', every: 'first' }, y = { id: 'y', title: '생일', date: '2024-02-29', every: 'year' }, once = { id: 'o', title: '영화', date: '2026-04-02' };
+  const at = (m) => c.eventsIn([first, y, once], m).map((e) => [e.date, e.title]);
+  assert.equal(c.dayCount('2026-01-01', '2026-01-01'), 1);
+  assert.deepEqual(at('2025-12'), []); assert.deepEqual(at('2026-01'), [['2026-01-01', '사귄 날']]); assert.deepEqual(at('2027-01'), [['2027-01-01', '사귄 날 1주년']]);
+  assert.deepEqual(at('2026-04'), [['2026-04-10', '사귄 날 100일'], ['2026-04-02', '영화']]); assert.equal(c.dayCount('2026-01-01', '2026-04-10'), 100);
+  assert.deepEqual(at('2026-02'), [['2026-02-28', '생일']]); assert.deepEqual(at('2024-02'), [['2024-02-29', '생일']]);
+  // 해가 바뀌는 주에도 다음 달 기념일이 보인다.
+  assert.deepEqual(c.upcoming([], [first], '2026-12-28').map((e) => e.title), ['사귄 날 1주년']);
+  let n = 0; for (let m = '2026-01'; m <= '2031-12'; m = c.addMonth(m, 1)) for (const e of c.eventsIn([first], m)) if (e.title.endsWith('일')) n += /0일$/.test(e.title) && c.dayCount(first.date, e.date) % 100 === 0; assert.equal(n, 21);
+});
+test('한 해 결산은 그 해의 기록만 모은다', () => {
+  const l = [spend({ who: 'joint', name: '카페', date: '2026-01-02' }), spend({ who: 'joint', name: '카페', date: '2026-12-31' }), spend({ who: 'joint', name: '카페', date: '2025-12-31' })];
+  assert.equal(c.memory(l, '2026').days, 2); assert.equal(c.memory(l, '2026').total, 2000); assert.deepEqual(c.monthsOf(2026).filter((_, i) => i % 11 === 0), ['2026-01', '2026-12']);
+});

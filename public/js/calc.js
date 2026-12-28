@@ -1,5 +1,7 @@
 // 화면·서버와 무관한 돈 계산. 달은 'YYYY-MM', 날짜는 'YYYY-MM-DD' 문자열이다.
 const pad = (n) => String(n).padStart(2, '0');
+// 한 커플의 사진 수. 저장 공간 1GB를 모든 커플이 나눠 쓴다. 바꾸면 firestore.rules의 숫자도 같이 바꾼다.
+export const MAX_PHOTOS = 200;
 export const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const monthOf = (date) => date.slice(0, 7);
 export const sum = (list, f = (x) => x.amount) => list.reduce((s, x) => s + f(x), 0);
@@ -19,8 +21,10 @@ export function daysLeft(m, today) {
   return total - Number(today.slice(8)) + 1;
 }
 
+export const monthsOf = (y) => Array.from({ length: 12 }, (_, i) => `${y}-${pad(i + 1)}`);
 export const plansIn = (plans, m) => plans.filter((p) => p.start <= m && (!p.end || p.end >= m));
-export const txIn = (tx, m, ...types) => tx.filter((t) => monthOf(t.date) === m && (!types.length || types.includes(t.type)));
+// m은 달('2026-12')이나 해('2026')
+export const txIn = (tx, m, ...types) => tx.filter((t) => t.date.startsWith(m) && (!types.length || types.includes(t.type)));
 
 export function summary(tx, plans, m, closed) {
   const P = plansIn(plans, m);
@@ -94,9 +98,24 @@ export function bills(plans, m) {
   const [y, mo] = m.split('-').map(Number), last = new Date(y, mo, 0).getDate();
   return plansIn(plans, m).filter((p) => p.kind === 'fixed' && p.day).map((p) => ({ ...p, date: `${m}-${pad(Math.min(p.day, last))}` }));
 }
+// 처음 날을 1일로 센다. 100일은 99일 뒤다.
+const utc = (d) => Date.parse(`${d}T00:00Z`);
+export const dayCount = (from, to) => Math.round((utc(to) - utc(from)) / 864e5) + 1;
+// 그 달의 일정. 해마다 오는 날은 그 해 날짜로, 처음 만난 날은 주년과 100일 단위까지 펼친다.
+export function eventsIn(events, m) {
+  const [y, mo] = m.split('-').map(Number), last = new Date(y, mo, 0).getDate();
+  return events.flatMap((e) => {
+    if (!e.every) return monthOf(e.date) === m ? [e] : [];
+    if (m < monthOf(e.date)) return [];
+    const out = [], n = y - Number(e.date.slice(0, 4));
+    if (e.date.slice(5, 7) === m.slice(5)) out.push({ ...e, date: `${m}-${pad(Math.min(Number(e.date.slice(8)), last))}`, title: e.every === 'first' && n ? `${e.title} ${n}주년` : e.title });
+    if (e.every === 'first') for (let d = Math.ceil(Math.max(1, dayCount(e.date, `${m}-01`)) / 100) * 100; d <= dayCount(e.date, `${m}-${last}`); d += 100) out.push({ ...e, date: new Date(utc(e.date) + (d - 1) * 864e5).toISOString().slice(0, 10), title: `${e.title} ${d.toLocaleString('ko-KR')}일` });
+    return out;
+  });
+}
 export function upcoming(plans, events, today, days = 7) {
   const [y, m, d] = today.split('-').map(Number), end = ymd(new Date(y, m - 1, d + days)), now = monthOf(today);
-  return [...events, ...bills(plans, now), ...bills(plans, addMonth(now, 1))]
+  return [...eventsIn(events, now), ...eventsIn(events, addMonth(now, 1)), ...bills(plans, now), ...bills(plans, addMonth(now, 1))]
     .filter((x) => x.date >= today && x.date <= end).sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -107,11 +126,11 @@ export function recap(tx, plans, m) {
   const budget = sum(plansIn(plans, m).filter((p) => p.kind === 'budget' && p.who === 'joint')), spent = sum(l);
   return { budget, spent, rate: budget ? Math.round((spent / budget) * 100) : null, top: [...cats].sort((a, b) => b[1] - a[1])[0] ?? null };
 }
-// 한 달을 추억으로 읽는다. 숨긴 기록은 두 사람 화면이 달라지지 않게 뺀다.
+// 말이 많이 오간 기록, 사진이나 한 줄이 있는 기록 순서로 하이라이트를 고른다.
+export const heat = (t) => ((t.comments?.length ?? 0) + Object.values(t.react ?? {}).filter(Boolean).length) * 10 + !!t.photo + !!t.note;
+// 한 달이나 한 해를 추억으로 읽는다. 숨긴 기록은 두 사람 화면이 달라지지 않게 뺀다.
 export function memory(tx, m) {
   const l = txIn(tx, m, 'spend', 'irregular').filter((t) => t.who === 'joint' && !t.private);
-  // 말이 많이 오간 기록, 사진이나 한 줄이 있는 기록, 금액이 큰 기록 순서로 이 달의 하이라이트를 고른다.
-  const heat = (t) => ((t.comments?.length ?? 0) + Object.values(t.react ?? {}).filter(Boolean).length) * 10 + !!t.photo + !!t.note;
   const seen = new Map();
   for (const t of l) (seen.get(t.name) ?? seen.set(t.name, new Set()).get(t.name)).add(t.date);
   const [place, days] = [...seen].sort((a, b) => b[1].size - a[1].size)[0] ?? [];
