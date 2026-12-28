@@ -44,7 +44,7 @@ export function firebaseStore(config, emit, onError) {
         const got = await Promise.all(ch.map(async ({ type, doc }) => [doc.id, type === 'removed' ? null : await read(doc).catch((e) => { console.warn('못 여는 기록', doc.id, e.name); return null; })]));
         if (cid !== id) return;
         for (const [k, x] of got) if (x) m.set(k, x); else m.delete(k);
-        done(m); emit(s);
+        done(m, snap.size); emit(s);
       }).catch(fail);
     }, fail));
     return m;
@@ -107,6 +107,16 @@ export function firebaseStore(config, emit, onError) {
       }).catch(fail);
     }, fail));
   }
+  // 최근 대화만 받고, 더 보기를 누르면 100개씩 넓혀 다시 받는다.
+  let chatN = 0, chatSub = null;
+  function talks(n) {
+    const id = cid; chatN = n; chatSub?.();
+    follow(fb.query(fb.collection(db, 'couples', id, 'chat'), fb.orderBy('at', 'desc'), fb.limit(n)), async (d) => {
+      const { by, at: when, enc } = d.data(), x = await v.open(keys.c[id], at('chat', d.id), enc.toUint8Array());
+      return { id: d.id, by, at: when, text: String(x.text ?? ''), ...(x.photo && { photo: String(x.photo) }) };
+    }, (m, got) => { if (n !== chatN) return; s.chat = [...m.values()].sort((a, b) => a.at - b.at); s.chatMore = got >= n; });
+    chatSub = subs.at(-1);
+  }
   function rest() {
     const id = cid;
     listen('plans'); listen('assets'); listen('events'); listen('pockets'); listen('tx', fb.where('month', '==', 'gone'));
@@ -114,10 +124,7 @@ export function firebaseStore(config, emit, onError) {
       const x = await v.open(keys.c[id], at('closes', d.id), d.data().enc.toUint8Array());
       return Number.isFinite(x.ratio) ? { ratio: x.ratio, sent: x.sent === true, by: String(x.by), date: String(x.date) } : null;
     }, (m) => { s.closes = Object.fromEntries(m); });
-    follow(fb.query(fb.collection(db, 'couples', id, 'chat'), fb.orderBy('at', 'desc'), fb.limit(100)), async (d) => {
-      const { by, at: when, enc } = d.data(), x = await v.open(keys.c[id], at('chat', d.id), enc.toUint8Array());
-      return { id: d.id, by, at: when, text: String(x.text ?? ''), ...(x.photo && { photo: String(x.photo) }) };
-    }, (m) => { s.chat = [...m.values()].sort((a, b) => a.at - b.at); });
+    talks(100);
     if (shown) api.needMonths(shown);
   }
 
@@ -309,6 +316,7 @@ export function firebaseStore(config, emit, onError) {
       keep('join', { code, key, name }); follow1({ code, key, name }); emit(s);
     },
     stopWait() { waitStop?.(); waitStop = null; s.wait = null; keep('join', null); emit(s); },
+    moreChat() { talks(chatN + 100); },
     // 무료 읽기 횟수를 모두가 나눠 쓰므로 화면에 필요한 달만 읽는다.
     needMonths(list) {
       shown = list;

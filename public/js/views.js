@@ -27,7 +27,7 @@ export function helpers(s) {
 const lock = (x) => (x.private ? '<span class="lock">나만 보기</span>' : '');
 // 둘이 나눈 말 중 아직 안 본 것
 export const unread = (s) => s.chat.filter((x) => x.by !== s.uid && x.at > (s.couple.read?.[s.uid] ?? 0)).length;
-export const photo = (s, id, alt, cls = '') => (s.photos[id] ? `<img class="${cls}" src="${esc(s.photos[id])}" alt="${esc(alt)}">` : s.photos[id] === null ? '' : `<span class="ph ${cls}" data-ph="${esc(id)}"></span>`);
+export const photo = (s, id, alt, cls = '') => (s.photos[id] ? `<img class="${cls}" data-pic="${esc(id)}" src="${esc(s.photos[id])}" alt="${esc(alt)}">` : s.photos[id] === null ? '' : `<span class="ph ${cls}" data-ph="${esc(id)}"></span>`);
 // 이 달의 사진이 있으면 그것을, 없으면 둘이 같이 쓰는 배경을 건다.
 export const coverOf = (s, m) => (s.photos[m] ? m : s.photos.bg ? 'bg' : null);
 const menu = `<a href="#more" aria-label="더보기">${icon('gear')}</a>`;
@@ -37,20 +37,20 @@ const empty = (t) => `<p class="empty">${t}</p>`;
 const row = (act, id, main, sub, right) => `<li><button class="row" data-act="${act}" data-id="${esc(id)}"><span>${main}<small>${sub}</small></span><b>${right}</b></button></li>`;
 const byDate = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
 const tabsText = (list, cur, act, label) => `<div class="tabs" role="group" aria-label="${label}">${list.map(([k, t]) => `<button data-act="${act}" data-v="${esc(k)}" aria-pressed="${k === cur}">${esc(t)}</button>`).join('')}</div>`;
-// 주머니에서 나온 긴 영수증
-const paper = (inner) => `<div class="out"><i class="hem"></i><div class="rc"><div class="paper">${inner}</div></div></div>`;
-// 주머니 하나. fill(0~1)만큼 안에 든 종이가 위로 올라온다.
-const pocket = (act, attrs, cls, fill, title, main, sub) => `<button class="pk ${cls}" data-act="${act}" ${attrs} style="--f:${Math.max(0, Math.min(1, fill))}"><i class="slip"></i><span class="cloth"><span>${title}</span><b>${main}</b><small>${sub}</small></span></button>`;
-const mount = (s, id, alt) => { const p = photo(s, id, alt); return p && `<span class="mount">${p}</span>`; };
+const paper = (inner) => `<div class="ledger">${inner}</div>`;
+const bar = (x) => `<span class="bar"><i style="--w:${Math.max(0, Math.min(1, x || 0))}"></i></span>`;
+// 주머니 하나. 그 돈으로 남긴 사진이 입구에서 살짝 나와 있다.
+const pocket = (act, w, cls, pics, title, main, sub, rate) => `<button class="pk ${cls}" data-act="${act}" data-v="${esc(w)}">${pics ? `<span class="peek">${pics}</span>` : ''}<span class="cloth"><span>${title}</span><b>${main}</b>${rate === undefined ? '' : bar(rate)}<small>${sub}</small></span></button>`;
+// 달력과 사진첩 맨 위의 이 달 사진. 사진이 없으면 글자만 나온다.
+const banner = (s, id, sub, title, btn) => `<div class="cover ${id ? '' : 'bare'}">${id ? photo(s, id, '') : ''}<div class="cap"><p><small>${sub}</small><b>${title}</b></p><button class="pill" data-act="photos">${btn}</button></div></div>`;
 
 // ---------- 영수증 ----------
-// 사진 아래 영수증이 이어 붙은 한 장. 앱의 모든 추억이 이 모양이다.
+// 사진을 크게 두고 그 아래에 내용과 금액을 적는다. 앱의 모든 추억이 이 모양이다.
 export function receipt(s, h, t, tag = '') {
-  const re = Object.entries(t.react ?? {}).filter(([, v]) => v), pay = t.payer !== t.who && t.payer !== 'joint' ? `<small>${esc(h.name(t.payer))} 결제</small>` : '';
-  return `<button class="rc" data-act="tx" data-id="${esc(t.id)}">${tag ? `<span class="tag">${tag}</span>` : ''}${t.photo ? mount(s, t.photo, `${t.name} 사진`) : ''}<span class="paper">
-    <span class="l"><b>${esc(t.name)}${lock(t)}</b><span>${dot(t.date)} ${dow(t.date)}</span></span>${t.note ? `<span class="note">${esc(t.note)}</span>` : ''}
-    ${re.length || t.comments?.length ? `<span class="says">${re.map(([w, v]) => `<span><b>${esc(h.name(w))}</b> ${esc(v)}</span>`).join('')}${(t.comments ?? []).map((x) => `<span><b>${esc(h.name(x.by))}</b> ${esc(x.text)}</span>`).join('')}</span>` : ''}
-    <span class="l sum"><span>${esc(t.who === 'joint' ? h.us : h.name(t.who))}${pay}</span><b>${won(t.amount)}</b></span></span></button>`;
+  const re = Object.entries(t.react ?? {}).filter(([, v]) => v), pay = t.payer !== t.who && t.payer !== 'joint' ? `, ${esc(h.name(t.payer))} 결제` : '';
+  return `<button class="rc" data-act="tx" data-id="${esc(t.id)}">${tag ? `<span class="tag">${tag}</span>` : ''}${t.photo ? photo(s, t.photo, `${t.name} 사진`) : ''}<span class="paper">
+    <span class="l"><b>${esc(t.name)}${lock(t)}</b><b>${won(t.amount)}</b></span><small>${dot(t.date)} ${dow(t.date)}, ${esc(t.who === 'joint' ? h.us : h.name(t.who))}${pay}</small>${t.note ? `<span class="note">${esc(t.note)}</span>` : ''}
+    ${re.length || t.comments?.length ? `<span class="says">${re.map(([w, v]) => `<span><b>${esc(h.name(w))}</b> ${esc(v)}</span>`).join('')}${(t.comments ?? []).map((x) => `<span><b>${esc(h.name(x.by))}</b> ${esc(x.text)}</span>`).join('')}</span>` : ''}</span></button>`;
 }
 const isMemory = (s, t) => (t.photo && s.photos[t.photo] !== null) || !!t.note || !!t.comments?.length;
 const mine = (t) => t.type === 'spend' || t.type === 'irregular';
@@ -66,9 +66,10 @@ const carries = (s, ui) => (ui.month !== c.monthOf(ui.today) || s.pending || s.c
 function book(s, ui, h) {
   const m = ui.month, all = c.txIn(s.tx, m).filter(mine), P = c.plansIn(s.plans, m).filter((p) => p.kind === 'budget'), left = c.daysLeft(m, ui.today);
   const pot = (w) => {
+    const pics = all.filter((t) => t.who === w && t.photo && s.photos[t.photo] !== null).sort(byDate).slice(0, 3).map((t) => photo(s, t.photo, '')).join('');
     const has = sum(P.filter((p) => p.who === w)), out = sum(all.filter((t) => t.type === 'spend' && t.who === w)), rest = has - out, name = w === 'joint' ? '공동 주머니' : '내 주머니';
-    if (!has) return pocket('plans', '', `${h.cls(w)} none`, 0, name, '예산 정하기', out ? `${won(out)} 썼어요` : '정하면 남은 돈이 보여요');
-    return pocket('pot', `data-v="${esc(w)}"`, h.cls(w), rest / has, name, won(Math.abs(rest)), rest < 0 ? '예산을 넘었어요' : left ? `남음, 하루 ${won(Math.floor(rest / left / 100) * 100)}` : '남음');
+    if (!has) return pocket('plans', w, h.cls(w), pics, name, '예산 정하기', out ? `${won(out)} 썼어요` : '정하면 남은 돈이 보여요');
+    return pocket('pot', w, h.cls(w), pics, `${name}${rest < 0 ? '' : '에 남은 돈'}`, won(Math.abs(rest)), rest < 0 ? '예산을 넘었어요' : `${man(has)} 중${left ? `, 하루 ${won(Math.floor(rest / left / 100) * 100)}씩 쓸 수 있어요` : ' 남았어요'}`, rest / has);
   };
   const cl = s.closes[m], t = h.B && c.settle(s.tx, s.plans, m, [h.A, h.B], cl?.ratio ?? s.couple.ratio);
   return `<section class="purse"><div class="line"><h2>${m === c.monthOf(ui.today) ? '이번 달' : mo(m)} 쓴 돈</h2><a class="link" href="#money">자세히</a></div><p class="huge">${won(sum(all))}</p><p><small>고정비를 빼고 ${h.B ? '둘이 합친' : '내가 쓴'} 금액이에요</small></p>
@@ -78,7 +79,7 @@ function book(s, ui, h) {
 // 여행이나 선물을 위해 같이 모으는 주머니. 이번 달에 쓴 돈과는 따로 센다.
 function jars(s) {
   const l = c.pocketsOf(s.pockets);
-  return `<section class="jars"><div class="line"><h2>같이 모으는 주머니</h2><button class="link" data-act="addPocket">새 주머니</button></div>${l.length ? `<div class="shelf">${l.map((p) => pocket('pocket', `data-id="${esc(p.id)}"`, 'jar', p.saved / p.goal, esc(p.name), won(p.saved), p.saved >= p.goal ? '다 모았어요' : `${man(p.goal)} 중 ${Math.floor((p.saved / p.goal) * 100)}%`)).join('')}</div>` : empty('여행이나 선물처럼 함께 모을 돈이 있으면 주머니를 만들어보세요.')}</section>`;
+  return `<section class="jars"><div class="line"><h2>같이 모으는 주머니</h2><button class="link" data-act="addPocket">새 주머니</button></div>${l.length ? l.map((p) => `<button class="jar" data-act="pocket" data-id="${esc(p.id)}"><span class="l"><b>${esc(p.name)}</b><b>${won(p.saved)}</b></span>${bar(p.saved / p.goal)}<small>${p.saved >= p.goal ? '다 모았어요' : `${man(p.goal)} 중 ${Math.floor((p.saved / p.goal) * 100)}%`}</small></button>`).join('') : empty('여행이나 선물처럼 함께 모을 돈이 있으면 주머니를 만들어보세요.')}</section>`;
 }
 export function inboxList(ui) { return group(ui.pays, ui.today).filter((p) => !p.skip); }
 export const cancelled = (s, p) => s.tx.filter((t) => mine(t) && t.payer === s.uid && t.amount === p.amount && t.date <= p.date).sort(byDate)[0];
@@ -99,7 +100,7 @@ const alone = (s) => (s.wait ? `<section class="ask"><p>상대방이 승인하�
 
 export function home(s, ui) {
   const h = helpers(s), m = ui.month, days = new Map(), n = inboxList(ui).length;
-  if (ui.search) return `<header class="top"><button data-act="find" aria-label="찾기 닫기">${icon('prev')}</button><h1>기록 찾기</h1></header><section class="find"><label class="f"><span>${m.slice(0, 4)}년 기록에서 찾기</span><input id="q" value="${esc(ui.q)}" placeholder="가게, 분류, 한 줄, 댓글" autocomplete="off"></label><div id="found">${found(s, ui)}</div></section>`;
+  if (ui.search) return `<header class="top"><button data-act="find" aria-label="찾기 닫기">${icon('prev')}</button><h1>기록 찾기</h1></header><section class="find"><label class="f"><span>${ui.far ? `${m.slice(0, 4) - ui.far}년부터 ` : ''}${m.slice(0, 4)}년${ui.far ? '까지' : ''} 기록에서 찾기</span><input id="q" value="${esc(ui.q)}" placeholder="가게, 분류, 한 줄, 댓글" autocomplete="off"></label><div id="found">${found(s, ui)}</div></section>`;
   for (const t of c.txIn(s.tx, m).filter(mine).sort(byDate)) days.set(t.date, [...(days.get(t.date) ?? []), t]);
   const past = m === c.monthOf(ui.today) ? c.onThisDay(s.tx, ui.today) : [];
   const feed = [...days].map(([d, l]) => {
@@ -117,10 +118,11 @@ export function home(s, ui) {
     ${days.size ? '' : empty(`${mo(m)}에 쓴 돈이 아직 없어요. 가운데 + 버튼을 눌러 적어보세요.`)}${feed.join('')}</div>`;
 }
 export function found(s, ui) {
-  const q = ui.q.trim().toLowerCase(), h = helpers(s); if (!q) return '';
-  const hit = s.tx.filter((t) => t.year === ui.month.slice(0, 4) && mine(t) && [t.name, t.cat, t.note, ...(t.comments ?? []).map((x) => x.text)].join(' ').toLowerCase().includes(q)).sort(byDate).slice(0, 200);
+  const q = ui.q.trim().toLowerCase(), h = helpers(s), y = Number(ui.month.slice(0, 4)); if (!q) return '';
+  const older = ui.far < 20 ? `<div class="pills"><button class="pill" data-act="farther">${y - ui.far - 1}년 기록도 찾기</button></div>` : '';
+  const hit = s.tx.filter((t) => t.year <= y && t.year >= y - ui.far && mine(t) && [t.name, t.cat, t.note, ...(t.comments ?? []).map((x) => x.text)].join(' ').toLowerCase().includes(q)).sort(byDate).slice(0, 200);
   const big = hit.filter((t) => isMemory(s, t)), rest = hit.filter((t) => !isMemory(s, t));
-  return hit.length ? `<p class="count">${hit.length}건, 모두 ${won(sum(hit))}</p>${big.map((t) => receipt(s, h, t)).join('')}${rest.length ? small(h, rest) : ''}` : s.pending ? empty('한 해 기록을 불러오는 중이에요.') : empty('찾는 기록이 없어요. 다른 해의 기록은 그 해로 옮긴 뒤 찾아보세요.');
+  return (hit.length ? `<p class="count">${hit.length}건, 모두 ${won(sum(hit))}</p>${big.map((t) => receipt(s, h, t)).join('')}${rest.length ? small(h, rest) : ''}` : s.pending ? empty('기록을 불러오는 중이에요.') : empty('찾는 기록이 없어요.')) + older;
 }
 
 export function inbox(s, ui) {
@@ -130,7 +132,7 @@ export function inbox(s, ui) {
     const hit = p.cancel && cancelled(s, p), info = [p.card, p.ids.length > 1 && '두 번 온 알림을 하나로 묶었어요', !p.cancel && categorize(p.name, s.me.learned)].filter(Boolean).map(esc).join(', ');
     return `<div class="rc pay"><div class="paper"><p class="l"><b>${esc(p.name)}</b><span>${dot(p.date)} ${esc(p.time)}</span></p><p><small>${info}</small></p>
       ${p.cancel ? `<p>${hit ? `결제가 취소됐어요. ${day(hit.date)} "${esc(hit.name)}" 기록을 지울까요?` : '취소된 결제예요. 앱에 맞는 기록이 없어요.'}</p>` : ''}${p.amount ? '' : `<p class="raw">${esc(p.text)}</p>`}
-      <p class="l sum"><span></span><b>${p.amount ? won(p.amount) : '금액을 못 읽었어요'}</b></p>
+      <p class="l"><span></span><b>${p.amount ? won(p.amount) : '금액을 못 읽었어요'}</b></p>
       <div class="pills">${p.cancel ? (hit ? b('inCancel', '기록 지우기', '', 'on') : '') : `${p.amount ? b('inSave', '공동', 'joint', 'on') + b('inSave', `${esc(h.name(s.uid))} 돈`, s.uid, 'on') : ''}${b('inEdit', '사진 넣기·고치기')}`}${b('inDrop', '빼기')}</div></div></div>`;
   }).join('') || empty('모두 확인했어요.')}</div>`;
 }
@@ -138,11 +140,10 @@ export function inbox(s, ui) {
 // ---------- 앨범: 달력과 사진첩 ----------
 const leafTabs = (cur) => `<div class="tabs" role="group" aria-label="앨범 보기">${[['cal', '달력'], ['album', '사진첩']].map(([k, t]) => `<a href="#${k}" ${k === cur ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
 export function album(s, ui) {
-  const m = ui.month, h = helpers(s), y = m.slice(0, 4), pic = s.photos[m] !== null, l = c.txIn(s.tx, m).filter((t) => mine(t) && t.photo && s.photos[t.photo] !== null).sort((a, b) => byDate(b, a));
-  return `${top(m, '')}${leafTabs('album')}<div class="leaf">${pic ? `<div class="first">${mount(s, m, `${mo(m)} 사진`)}</div>` : ''}
-      <div class="line"><h2>${mo(m)}의 사진 ${l.length}장</h2><button class="link" data-act="photos">${s.photos[m] ? '표지 바꾸기' : '표지 고르기'}</button></div>
-      ${l.length ? `<div class="shots">${l.map((t) => `<button data-act="tx" data-id="${esc(t.id)}">${mount(s, t.photo, '')}<b>${esc(t.name)}${lock(t)}</b><small>${dot(t.date)} ${dow(t.date)}, ${esc(t.who === 'joint' ? h.us : h.name(t.who))}</small></button>`).join('')}</div>` : empty('지출에 사진을 붙이면 여기에 모여요.')}</div>
-    <section><h2>${y}년 책장</h2><div class="books12">${c.monthsOf(y).map((x) => `<button data-act="goMonth" data-v="${x}" aria-pressed="${x === m}" aria-label="${mo(x)} 앨범"><span>${photo(s, x, '')}</span><b>${mo(x)}</b></button>`).join('')}</div></section>`;
+  const m = ui.month, y = m.slice(0, 4), l = c.txIn(s.tx, m).filter((t) => mine(t) && t.photo && s.photos[t.photo] !== null).sort((a, b) => byDate(b, a));
+  return `${top(m, '')}${leafTabs('album')}${banner(s, s.photos[m] ? m : null, `${mo(m)}의 사진`, `${l.length}장`, s.photos[m] ? '표지 바꾸기' : '표지 고르기')}
+    ${l.length ? `<div class="shots">${l.map((t) => `<button data-act="tx" data-id="${esc(t.id)}">${photo(s, t.photo, '')}<b>${esc(t.name)}${lock(t)}</b><small>${dot(t.date)}, ${won(t.amount)}</small></button>`).join('')}</div>` : `<section>${empty('지출에 사진을 붙이면 여기에 모여요.')}</section>`}
+    <section><h2>${y}년</h2><div class="year">${c.monthsOf(y).map((x) => `<button data-act="goMonth" data-v="${x}" aria-pressed="${x === m}" aria-label="${mo(x)} 사진첩">${photo(s, x, '')}<b>${mo(x)}</b></button>`).join('')}</div></section>`;
 }
 const short = (n) => (n >= 1e5 ? `${Math.round(n / 1e4)}만` : n >= 1e4 ? `${(n / 1e4).toFixed(1).replace('.0', '')}만` : `${Math.max(1, Math.round(n / 1e3))}천`);
 export function cal(s, ui) {
@@ -151,13 +152,13 @@ export function cal(s, ui) {
   const pick = c.monthOf(ui.day ?? '') === m ? ui.day : c.monthOf(ui.today) === m ? ui.today : `${m}-01`;
   const cell = (_, i) => {
     const d = `${m}-${String(i + 1).padStart(2, '0')}`, l = list.filter((t) => t.date === d), t = sum(l), e = ev.filter((x) => x.date === d).length, b = due.filter((x) => x.date === d).length, p = l.find((x) => x.photo && s.photos[x.photo] !== null);
-    return `<button data-act="day" data-v="${d}" class="${p ? 'p' : ''}" aria-pressed="${d === pick}" ${d === ui.today ? 'aria-current="date"' : ''} aria-label="${day(d)}${t ? `, ${won(t)}` : ''}${p ? ', 사진 있음' : ''}${e ? `, 일정 ${e}개` : ''}${b ? `, 나갈 돈 ${b}건` : ''}">${p ? photo(s, p.photo, '') : ''}<b class="${e ? 'ev' : ''}">${i + 1}</b>${p ? '' : t ? `<small>${short(t)}</small>` : b ? '<u></u>' : ''}</button>`;
+    return `<button data-act="day" data-v="${d}" aria-pressed="${d === pick}" ${d === ui.today ? 'aria-current="date"' : ''} aria-label="${day(d)}${t ? `, ${won(t)}` : ''}${p ? ', 사진 있음' : ''}${e ? `, 일정 ${e}개` : ''}${b ? `, 나갈 돈 ${b}건` : ''}"><b class="${e ? 'ev' : ''} ${b ? 'due' : ''}">${i + 1}</b>${p ? photo(s, p.photo, '') : t ? `<small>${short(t)}</small>` : ''}</button>`;
   };
   const dl = list.filter((t) => t.date === pick), items = [...ev.filter((e) => e.date === pick), ...due.filter((b) => b.date === pick)], rest = dl.filter((t) => !isMemory(s, t));
   const soon = m === c.monthOf(ui.today) ? c.upcoming([], s.events, ui.today).filter((x) => x.date !== pick) : [];
   const evRow = (x, withDay) => row('event', x.id, esc(x.title) + lock(x), [withDay && `${day(x.date)} ${dow(x.date)}요일`, esc(x.time) || (withDay ? '' : '하루 종일')].filter(Boolean).join(' '), esc(h.name(x.who)));
-  return `${top(m, '')}${leafTabs('cal')}<div class="wall">${pic ? photo(s, pic, `${mo(m)} 사진`, 'cover') : ''}<div class="wallbar"><button class="link" data-act="photos">${pic ? '달력 사진 바꾸기' : `${mo(m)} 달력 사진 고르기`}</button></div>
-      <div class="cal">${[...WEEK].map((w) => `<i>${w}</i>`).join('')}${'<span></span>'.repeat(first)}${Array.from({ length: last }, cell).join('')}</div><p class="keys"><span><b class="ev">1</b> 일정</span><span class="due">나갈 돈</span></p></div>
+  return `${top(m, '')}${leafTabs('cal')}${banner(s, pic, `${mo(m)}에 쓴 돈`, won(sum(list)), pic ? '사진 바꾸기' : '사진 고르기')}
+    <div class="cal">${[...WEEK].map((w) => `<i>${w}</i>`).join('')}${'<span></span>'.repeat(first)}${Array.from({ length: last }, cell).join('')}</div><p class="keys"><span class="ev">일정</span><span class="due">나갈 돈</span></p>
     <section><div class="line"><h2>${day(pick)} ${dow(pick)}요일</h2><button class="pill" data-act="addEvent" data-v="${pick}">일정 넣기</button></div>
       ${items.length ? `<ul class="list">${items.map((x) => (x.title ? evRow(x) : row('plan', x.id, `${esc(x.name)} 나가는 날`, esc(h.name(x.payer ?? x.who)), won(x.amount)))).join('')}</ul>` : ''}
       ${dl.filter((t) => isMemory(s, t)).map((t) => receipt(s, h, t)).join('')}${rest.length ? small(h, rest) : ''}${dl.length || items.length ? '' : empty('이날은 비어 있어요.')}</section>
@@ -170,7 +171,7 @@ export function msgs(s) {
   const h = helpers(s), seen = s.couple.read?.[h.partner] ?? 0, last = s.chat.filter((x) => x.by === s.uid && x.at <= seen).at(-1);
   if (!s.chat.length) return `<p class="empty hi">${esc(h.name(h.partner))}님에게 첫 메시지를 보내보세요.</p>`;
   let d = '';
-  return s.chat.map((x) => {
+  return (s.chatMore ? '<li class="sep"><button class="pill" data-act="moreChat">지난 대화 더 보기</button></li>' : '') + s.chat.map((x) => {
     const day0 = c.ymd(new Date(x.at)), head = day0 !== d ? `<li class="sep"><span>${day(day0)} ${dow(day0)}요일</span></li>` : ''; d = day0;
     const own = x.by === s.uid;
     return `${head}<li class="${own ? 'me' : 'you'}"><div class="msg ${h.cls(x.by)}">${x.photo ? photo(s, x.photo, '보낸 사진') : ''}${esc(x.text)}</div><small>${clock(x.at)}${x === last ? ', 읽음' : ''}${own ? `<button class="link" data-act="unsend" data-id="${esc(x.id)}" aria-label="메시지 지우기">지우기</button>` : ''}</small></li>`;
@@ -196,7 +197,7 @@ export function money(s, ui) {
     ${part('남은 돈', (pots || empty('예산을 정하면 하루에 얼마씩 쓰면 되는지 알려드려요.')) + carries(s, ui), more1('plans', '예산 짜기'))}
     ${t ? part('정산', t.amount ? L(`${esc(h.name(t.from))}님이 ${esc(h.name(t.to))}님에게`, won(t.amount), cl?.sent ? '보냈어요' : `공동으로 쓴 ${won(t.joint)}`) : L('서로 보낼 돈이 없어요', ''), more1('close', cl ? '정산 보기' : '정산하기')) : ''}
     ${due.length ? part('곧 나갈 돈', due.map((x) => B('plan', x.id, `${dot(x.date)} ${esc(x.name)}`, won(x.amount), esc(h.name(x.payer ?? x.who)))).join('')) : ''}
-    ${part('어디에 썼나', cats.map(([k, v]) => B('cat', k, esc(k), won(v), lim[k] ? (v > lim[k] ? `<span class="bad">한도보다 ${won(v - lim[k])} 더 썼어요</span>` : `${won(lim[k] - v)} 더 쓸 수 있어요`) : '')).join('') + (av.count && now ? `<p><small>이번 주에 아낄 수 있었던 돈 ${won(av.total)}</small></p>` : '') || empty('아직 쓴 돈이 없어요.'), more1('limits', '분류와 한도'))}
+    ${part('어디에 썼나', cats.map(([k, v]) => `<div class="cat">${B('cat', k, esc(k), won(v), lim[k] ? (v > lim[k] ? `<span class="bad">한도보다 ${won(v - lim[k])} 더 썼어요</span>` : `${won(lim[k] - v)} 더 쓸 수 있어요`) : '')}${bar(v / sum(spent))}</div>`).join('') + (av.count && now ? `<p><small>이번 주에 아낄 수 있었던 돈 ${won(av.total)}</small></p>` : '') || empty('아직 쓴 돈이 없어요.'), more1('limits', '분류와 한도'))}
     ${part('고정비', fixed.map((p) => B('plan', p.id, esc(p.name) + lock(p), won(p.amount), [p.n && `${p.n}개월 중 ${c.nth(p, m)}번째`, h.name(p.who), p.day && `매달 ${p.day}일`].filter(Boolean).map(esc).join(', '))).join('') || empty('월세, 보험, 통신비처럼 매달 나가는 돈이에요.'), `<span><button class="link" data-act="addInst">할부</button> <button class="link" data-act="addPlan" data-v="fixed">추가하기</button></span>`)}
     ${part('비정기 지출', irr.map((x) => B('tx', x.id, esc(x.name) + lock(x), won(x.amount), `${dot(x.date)}, ${esc(h.name(x.who))}`)).join('') || empty('경조사, 여행, 세금처럼 가끔 나가는 큰돈이에요.'), more1('addTx', '추가하기', 'irregular'))}
     ${part('한 달 계산', `${L('수입', won(r.income))}${L('저축', won(-r.saving))}${L('고정비', won(-r.fixed))}${L(cl ? '쓴 변동비' : '변동비 예산', won(-r.variable))}${L('비정기 지출', won(-r.irregular))}<div class="total">${L(r.left < 0 ? '모자란 돈' : '남기는 돈', `<span class="${r.left < 0 ? 'bad' : ''}">${won(Math.abs(r.left))}</span>`)}</div>`)}
@@ -221,7 +222,7 @@ export function more(s, ui) {
   return `${back('더보기', 'home')}<section><ul class="list">${li('album', '앨범 설정', `${married(s) ? '부부' : '커플'} 앨범, ${COLORS.find((x) => x[0] === (s.couple.color ?? 'white'))[1]} 바탕, 이름과 분담 비율`)}${li('photos', '배경과 달 사진', '둘이 같은 사진을 봐요')}${li('addFirst', '기념일 넣기', '사귄 날을 넣으면 며칠째인지 세고 100일마다 달력에 표시해요')}${a('trash', '휴지통', '지운 기록과 사진을 30일 안에 되살려요')}${li('pin', '앱 잠금', ui.pinned ? '켜져 있어요. 누르면 바꾸거나 꺼요' : '앱을 열 때 비밀번호 4자리를 물어요')}${ui.demo ? '' : li('code', '복구 코드 보기', '새 휴대폰에서 기록을 열 때 필요해요')}${h.B && !ui.demo ? li('rescue', '상대방 기록 열어주기', '상대방이 복구 코드를 잃어버렸을 때 써요') : ''}
       ${married(s) ? a('tax', '연말정산 카드 비교', '누구 카드로 쓰는 게 유리한지 봐요') : ''}${h.B ? '' : li('invite', '상대방 초대하기', '링크는 하루 동안 쓸 수 있어요') + li('moveIn', '초대받은 링크 넣기', '상대방이 먼저 만든 가계부로 들어가요')}
       ${li('archive', '모두 내려받기', '기록, 예산, 주머니, 채팅, 사진을 파일 하나로 받아요')}${ui.demo ? li('reset', '예시 데이터 되돌리기', '눌러보며 바꾼 내용을 처음으로 돌려요') : li('signOut', '로그아웃', '이 기기에 있는 기록과 열쇠도 지워요')}${h.B && !s.couple.ended ? li('end', '연결 끊기', '30일 동안 보기만 되고, 그 뒤에 모두 지워요') : ''}${ui.demo ? '' : li('withdraw', '탈퇴하기', '계정과 내가 숨긴 기록을 바로 지워요')}</ul></section>
-    <section><h2>나만 보기</h2><p>숨긴 항목은 상대방 화면과 합계에서 빠져서 두 사람이 보는 숫자가 다를 수 있어요. 공동 항목은 숨길 수 없어요.</p></section>`;
+    <section><h2>나만 보기</h2><p>숨긴 항목은 상대방 화면과 합계에서 빠져서 두 사람이 보는 숫자가 다를 수 있어요. 공동 항목은 숨길 수 없어요.</p>${ui.demo ? '<p><small>예시 사진: takaokun, F_A, Bob Duran, brando.n, Whitney, Rui Reis (Flickr, CC BY 2.0, 크기를 줄임)</small></p>' : ''}</section>`;
 }
 
 export function trash(s, ui) {
@@ -267,7 +268,7 @@ export const dock = (s, cur, n) => {
 };
 
 // ---------- 처음 ----------
-export const intro = (ui) => `<div class="intro"><div class="hero"><div class="peek" aria-hidden="true"><span class="mount"><img src="${D.pasta}" alt=""></span><span class="l"><b>저녁 파스타</b><b>46,000원</b></span></div><div class="cloth"><h1>둘이 쓰는 가계부,<br>한 달이 지나면 추억 앨범</h1></div></div><p>예산과 정산을 함께 챙기고, 기억하고 싶은 지출에는 사진과 한 줄을 붙여요.</p>${ui.real ? '<button class="btn" data-act="signIn">구글로 시작하기</button>' : ''}<button class="btn ${ui.real ? 'sub' : ''}" data-act="demo">예시로 둘러보기</button></div>`;
+export const intro = (ui) => `<div class="intro"><div class="hero"><div class="pk J"><span class="peek">${[D.pasta, D.cover, D.cafe].map((x) => `<img src="${x}" alt="">`).join('')}</span><div class="cloth"><h1>둘이 쓰는 가계부,<br>한 달이 지나면 추억 앨범</h1></div></div></div><p>예산과 정산을 함께 챙기고, 기억하고 싶은 지출에는 사진과 한 줄을 붙여요.</p>${ui.real ? '<button class="btn" data-act="signIn">구글로 시작하기</button>' : ''}<button class="btn ${ui.real ? 'sub' : ''}" data-act="demo">예시로 둘러보기</button></div>`;
 // 카톡 같은 앱 안에서는 구글 로그인이 안 된다. 주소에 든 초대 열쇠를 지우지 않아야 밖에서 이어진다.
 export const outside = (app, url) => `<div class="intro"><div><h1>Safari나 Chrome에서<br>열어주세요</h1><p>지금은 ${app === 'kakao' ? '카카오톡' : '다른 앱'} 안에서 열려 있어요. 여기서는 구글 로그인이 되지 않아요.</p></div>${app === 'kakao' ? `<a class="btn" href="kakaotalk://web/openExternal?url=${encodeURIComponent(url)}">다른 브라우저로 열기</a>` : ''}<div class="ask"><b>${app === 'kakao' ? '버튼이 안 되면' : '여는 방법'}</b><ol><li>화면의 메뉴(⋮)나 공유 버튼을 눌러요.</li><li><b>다른 브라우저로 열기</b>나 <b>Safari로 열기</b>를 골라요.</li></ol><p>메뉴가 없으면 주소를 복사해서 Safari나 Chrome에 붙여넣으세요.</p><button class="btn sub" data-act="copyHere">주소 복사하기</button></div><button class="link" data-act="demo">예시로 둘러보기</button></div>`;
 // 아이폰 브라우저는 며칠 안 쓰면 열쇠를 지울 수 있고, 홈 화면 앱과 저장 공간도 따로다. 그래서 로그인하기 전에 옮긴다.

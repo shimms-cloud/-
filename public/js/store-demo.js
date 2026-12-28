@@ -1,7 +1,7 @@
 import { addMonth, ymd } from './calc.js';
 import { demoPhotos } from './demo-photos.js';
 const BIN = ['tx', 'plans', 'assets', 'events', 'pockets'];
-const KEY = 'two-pockets-demo-6';
+const KEY = 'two-pockets-demo-7';
 
 // 서버 없이 눌러보는 예시. 숨긴 항목은 실제 규칙과 똑같이 걸러서 보여준다.
 export function demoStore(emit, type) {
@@ -24,8 +24,8 @@ export function demoStore(emit, type) {
     const E = (date, time, title, o = {}) => ({ id: `e${k++}`, date, time, title, who: 'joint', by: 'a', private: false, ...o });
     const at = (n, h, m) => { const x = new Date(); x.setDate(x.getDate() - n); x.setHours(h, m, 0, 0); return x.getTime(); };
     return {
-      photos: { [M]: { url: demoPhotos.cover, private: false, by: 'a' }, ...Object.fromEntries(['pasta', 'movie', 'market'].map((n) => [n, { url: demoPhotos[n], private: false, by: 'a' }])) },
-      chat: [{ id: 'c0', by: 'b', at: at(1, 21, 40), text: '파스타 사진 잘 나왔다' }, { id: 'c1', by: 'a', at: at(1, 21, 42), text: '이번 달 사진은 이걸로 할까?' }, { id: 'c2', by: 'b', at: at(1, 21, 43), text: '눈 오는 날 찍은 걸로 하자!' }],
+      photos: { [M]: { url: demoPhotos.cover, private: false, by: 'a' }, [addMonth(M, -1)]: { url: demoPhotos.sea, private: false, by: 'b' }, ...Object.fromEntries(['pasta', 'movie', 'market', 'cafe'].map((n) => [n, { url: demoPhotos[n], private: false, by: 'a' }])) },
+      chat: [{ id: 'c0', by: 'b', at: at(1, 21, 40), text: '파스타 사진 잘 나왔다' }, { id: 'c1', by: 'a', at: at(1, 21, 42), text: '이번 달 사진은 이걸로 할까?' }, { id: 'c2', by: 'b', at: at(1, 21, 43), text: '눈 오는 날 몽이 사진으로 하자!' }],
       events: [E(back(411), '', '사귄 날', { every: 'first' }), E(next(2), '19:00', '전시 보고 저녁'), E(next(6), '', '보리 부모님 생신', { by: 'b' }), E(back(4), '15:00', '같이 장보기')],
       pockets: [{ id: 'w0', name: '제주 여행', goal: 600000, date: back(60), who: 'joint', by: 'a', private: false }, { id: 'w1', name: '결혼기념일 선물', goal: 300000, date: back(20), who: 'joint', by: 'b', private: false },
         ...[['w0', 150000, 'a', 55], ['w0', 150000, 'b', 40], ['w0', 80000, 'a', 10], ['w1', 70000, 'b', 12]].map(([into, amount, by, n]) => ({ id: `w${k++}-`, into, amount, by, date: back(n), who: 'joint', private: false }))],
@@ -39,7 +39,7 @@ export function demoStore(emit, type) {
         T('spend', back(12), '브런치', 27000, '식비', 'b'), T('spend', back(15), '버스 충전', 50000, '교통', 'b', { pay: 'debit' }),
         T('irregular', back(9), '친구 결혼식 축의금', 100000, '경조사', 'a', { pay: 'etc' }),
         T('irregular', `${addMonth(M, -2)}-14`, '가을 여행 숙소', 240000, '여행', 'joint', { payer: 'b' }),
-        T('spend', `${addMonth(M, -1)}-${today.slice(8)}`, '바다 앞 카페', 14000, '카페', 'joint', { payer: 'b', note: '파도 소리 들으면서 멍때리기' }),
+        T('spend', `${addMonth(M, -1)}-${today.slice(8)}`, '바다 앞 카페', 14000, '카페', 'joint', { payer: 'b', photo: 'cafe', note: '파도 소리 들으면서 멍때리기' }),
       ].filter((t) => t.date <= today),
       plans: [P('income', '월급', 3100000, 'a'), P('income', '월급', 2800000, 'b', { by: 'b' }), P('saving', '적금', 900000, 'a'), P('saving', '청약·적금', 800000, 'b', { by: 'b' }),
         P('fixed', '월세', 550000, 'a', { day: 1 }), P('fixed', '보험', 98000, 'b', { by: 'b' }), P('fixed', '통신비', 62000, 'a', { day: 25 }), P('fixed', '같이 보는 OTT', 17000, 'joint', { payer: 'a' }),

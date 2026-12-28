@@ -15,11 +15,37 @@ const kept = { get: () => { try { return sessionStorage.getItem('link'); } catch
 const today = () => c.ymd(new Date());
 
 let store = null, s = null, dirty = false, onSubmit = null, rec = null;
-const ui = { month: c.monthOf(today()), today: today(), draft: '', owner: null, day: null, search: false, q: '', open: new Set(), joining: false, url: null, voice: !!Speech, demo: false, real: false, taxYear: Number(today().slice(0, 4)), code: '', rescue: '', pays: [], pinned: false };
+const ui = { month: c.monthOf(today()), today: today(), draft: '', owner: null, day: null, search: false, q: '', far: 0, open: new Set(), joining: false, url: null, voice: !!Speech, demo: false, real: false, taxYear: Number(today().slice(0, 4)), code: '', rescue: '', pays: [], pinned: false };
 
 // ---------- 그리기 ----------
 const ROUTES = ['home', 'inbox', 'cal', 'album', 'chat', 'money', 'assets', 'more', 'tax', 'trash'];
 const route = () => { const r = location.hash.slice(1); return !ROUTES.includes(r) || (['assets', 'tax'].includes(r) && !v.married(s)) ? 'home' : r; };
+// ---------- 움직임 ----------
+// transform과 opacity만 움직인다. 휴대폰에서 '동작 줄이기'를 켰으면 모두 멈춘다.
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+const move = (el, from, ms = 220) => el && !calm.matches && el.animate?.(from, { duration: ms, easing: 'cubic-bezier(.23,1,.32,1)' });
+const waits = () => new Set([...view.querySelectorAll('[data-ph]')].map((e) => e.dataset.ph));
+const fadeIn = (was) => view.querySelectorAll('[data-pic]').forEach((e) => was.has(e.dataset.pic) && move(e, { opacity: [0, 1] }));
+// 남은 돈이 바뀌면 막대가 그만큼 움직이고, 돈을 쓴 주머니에는 종이 한 장이 들어간다. 처음 불러오는 동안에는 가만히 둔다.
+let levels = { key: '' };
+function flow(key) {
+  if (s.pending) return;
+  const now = { key };
+  view.querySelectorAll('.bar i').forEach((i) => {
+    const b = i.closest('[data-act]') ?? i.closest('.cat').querySelector('[data-act]'), id = `${b.dataset.act} ${b.dataset.v ?? b.dataset.id}`, w = Number(i.style.getPropertyValue('--w')), old = levels[id];
+    now[id] = w;
+    if (levels.key !== key || old === undefined || old === w) return;
+    move(i, { transform: [`scaleX(${old})`, `scaleX(${w})`] }, 500);
+    if (b.matches('.pk') && w < old && !calm.matches) {
+      const slip = document.createElement('i'); slip.className = 'drop'; b.prepend(slip);
+      slip.animate([{ transform: 'translateY(-90px) rotate(-6deg)', opacity: 0 }, { opacity: 1, offset: 0.25 }, { transform: 'translateY(70px) rotate(2deg)', opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.77,0,.175,1)' }).onfinish = () => { slip.remove(); move(b.querySelector('.cloth'), { transform: ['scale(1.02)', 'scale(1)'] }, 200); };
+    }
+  });
+  levels = now;
+}
+// 달을 넘기면 넘긴 쪽에서 들어온다.
+const turn = (n) => view.querySelectorAll(':scope > :not(.top,.tabs,.demo)').forEach((e) => move(e, { transform: [`translateX(${n * 20}px)`, 'none'], opacity: [0.3, 1] }, 200));
+
 let painted = '';
 function render(force) {
   if (s?.phase === 'ready' && route() === 'chat' && $('#msgs') && view.dataset.chat === s.uid) return liveChat();
@@ -41,11 +67,11 @@ function render(force) {
   guard(); refreshTalk();
   const r = route();
   const now = c.monthOf(ui.today);
-  store.needMonths([...new Set([ui.month, now, c.addMonth(now, -1), ...(r === 'home' ? [c.addMonth(now, -12)] : []), ...(ui.search ? c.monthsOf(ui.month.slice(0, 4)) : []), ...(r === 'tax' ? c.monthsOf(ui.taxYear) : [])])]);
+  store.needMonths([...new Set([ui.month, now, c.addMonth(now, -1), ...(r === 'home' ? [c.addMonth(now, -12)] : []), ...(ui.search ? Array.from({ length: ui.far + 1 }, (_, i) => c.monthsOf(ui.month.slice(0, 4) - i)).flat() : []), ...(r === 'tax' ? c.monthsOf(ui.taxYear) : [])])]);
   const demo = ui.demo ? `<div class="demo"><span>예시 데이터, ${esc(s.couple.names[s.uid])}님 화면</span><button class="link" data-act="swap">상대 화면 보기</button></div>` : '';
   // 앱을 열 때 소식이 수십 번 온다. 보일 내용이 그대로면 다시 그리지 않아 사진이 깜빡이지 않는다.
-  const html = demo + v[r](s, ui), same = !force && html === painted;
-  if (!same) view.innerHTML = painted = html;
+  const html = demo + v[r](s, ui), same = !force && html === painted, blank = waits();
+  if (!same) { view.innerHTML = painted = html; fadeIn(blank); flow(`${r} ${ui.month} ${s.uid}`); }
   const talking = r === 'chat' && !!H().partner; view.dataset.chat = talking ? s.uid : '';
   wantPhotos(); refreshSlots(); nav.hidden = talking;
   if (talking) liveChat(true);
@@ -53,12 +79,20 @@ function render(force) {
   // 다시 그려도 키보드와 화면 낭독기가 누르던 자리를 잃지 않게 한다.
   if (was && !same) [...view.querySelectorAll('[data-act]')].find((b) => ['act', 'v', 'id'].every((k) => b.dataset[k] === was.dataset[k]))?.focus({ preventScroll: true });
 }
-const wantPhotos = () => store.needPhotos([...new Set(['bg', ui.month, ...[...document.querySelectorAll('[data-ph]')].map((e) => e.dataset.ph)])]);
+// 사진 한 장이 500KB까지 되므로 화면 가까이 온 것만 받는다.
+const near = new IntersectionObserver((l) => { const ids = l.filter((e) => e.isIntersecting).map((e) => { near.unobserve(e.target); return e.target.dataset.ph; }); if (ids.length) store.needPhotos([...new Set(ids)]); }, { rootMargin: '800px' });
+function wantPhotos() { store.needPhotos(['bg', ui.month]); near.disconnect(); document.querySelectorAll('[data-ph]').forEach((e) => near.observe(e)); }
 // 채팅은 쓰던 글이 사라지지 않게 대화 목록만 갈아 끼운다.
+let oldest = null, newest = 0;
 function liveChat(first) {
+  const tall = document.documentElement.scrollHeight, y = scrollY, more = !first && oldest && s.chat[0]?.id !== oldest; oldest = s.chat[0]?.id;
   const box = $('#msgs'), low = first || innerHeight + scrollY > document.documentElement.scrollHeight - 160;
-  if (!first) { box.innerHTML = v.msgs(s); $('#chatbg').innerHTML = v.chatBg(s); refreshSlots(); wantPhotos(); }
-  if (low) scrollTo(0, document.documentElement.scrollHeight);
+  const blank = waits(), at = s.chat.at(-1)?.at ?? 0;
+  if (!first) { box.innerHTML = v.msgs(s); $('#chatbg').innerHTML = v.chatBg(s); refreshSlots(); wantPhotos(); fadeIn(blank); if (at > newest) move(box.lastElementChild, { transform: ['translateY(14px)', 'none'], opacity: [0, 1] }); }
+  newest = at;
+  // 위에 옛 대화가 붙으면 보던 자리가 밀리지 않게 그만큼 내려준다.
+  if (more && y < 400) scrollTo(0, y + document.documentElement.scrollHeight - tall);
+  else if (low) scrollTo(0, document.documentElement.scrollHeight);
   const last = s.chat.filter((x) => x.by !== s.uid).at(-1)?.at ?? 0;
   if (!document.hidden && !s.couple.ended && last > (s.couple.read?.[s.uid] ?? 0)) setTimeout(() => store.setCouple({ [`read.${s.uid}`]: last }));
 }
@@ -157,7 +191,6 @@ async function drawCard(m, hide) {
   x.strokeStyle = '#8b95a1'; x.lineWidth = 3; x.setLineDash([12, 9]); x.beginPath(); x.moveTo(X0 + 50, y); x.lineTo(X0 + W - 50, y); x.stroke(); x.setLineDash([]);
   say.forEach(([a, b], i) => { const Y = y + 62 + i * 60; put(a, X0 + 50, Y, 40, 400, 420); put(b, X0 + W - 50, Y, 40, 700, 370, 'right'); });
   x.fillStyle = css.getPropertyValue('--denim'); x.beginPath(); x.roundRect(40, 1196, 1000, 240, 22); x.fill(); x.fillStyle = '#0003'; x.fillRect(40, 1216, 1000, 6);
-  x.strokeStyle = '#ffd34d'; x.lineWidth = 5; x.setLineDash([20, 13]); x.beginPath(); x.moveTo(62, 1350); x.lineTo(62, 1242); x.lineTo(1018, 1242); x.lineTo(1018, 1350); x.stroke(); x.setLineDash([]);
   put(h.us, 100, 1310, 34, 400, 520, 'left', '#fff'); put('두주머니', 980, 1310, 40, 700, 300, 'right', '#fff');
 }
 let recard = null; // 기록과 사진이 뒤늦게 도착하면 열어둔 카드를 다시 그린다
@@ -541,12 +574,12 @@ const pending = (b) => group(ui.pays, ui.today).find((p) => p.ids.join(',') === 
 const forget = (ids = []) => { ui.pays = ui.pays.filter((x) => !ids.includes(x.id)); };
 const setTax = (patch) => { s.me = { ...s.me, tax: { ...s.me.tax, [ui.taxYear]: { ...s.me.tax?.[ui.taxYear], ...patch } } }; store.setMe({ tax: s.me.tax }); };
 const acts = {
-  month: (b) => { ui.month = c.addMonth(ui.month, Number(b.dataset.v)); render(true); },
+  month: (b) => { ui.month = c.addMonth(ui.month, Number(b.dataset.v)); render(true); turn(Number(b.dataset.v)); },
   fold: (b) => { const d = b.dataset.v; if (!ui.open.delete(d)) ui.open.add(d); render(true); },
   marry: (b) => store.setCouple(b.dataset.v ? { type: 'married', want: null } : { want: null }),
   joining: () => { ui.joining = !ui.joining; render(true); },
   day: (b) => { ui.day = b.dataset.v; render(true); },
-  find: () => { ui.search = !ui.search; ui.q = ''; render(true); $('#q')?.focus(); },
+  find: () => { ui.search = !ui.search; ui.q = ''; ui.far = 0; render(true); $('#q')?.focus(); },
   owner: (b) => { ui.owner = b.dataset.v; render(true); },
   taxYear: (b) => { ui.taxYear = Number(b.dataset.v); render(true); },
   taxFill: () => {
@@ -560,6 +593,7 @@ const acts = {
   },
   photos: photosSheet, card: cardSheet,
   addInst: () => instSheet(), carry,
+  farther: () => { ui.far++; render(true); }, moreChat: (b) => { b.disabled = true; store.moreChat(); },
   goMonth: (b) => { ui.month = b.dataset.v; render(true); scrollTo(0, 0); },
   addPocket: () => pocketSheet(), pocket: (b) => putSheet(b.dataset.id), editPocket: (b) => pocketSheet(jar(b.dataset.id)),
   dropPut: (b) => { store.write([{ col: 'pockets', id: b.dataset.id, data: null }]); shut(); toast('지웠어요. 30일 안에 휴지통에서 되살릴 수 있어요.'); },
@@ -678,6 +712,14 @@ const emit = (next) => { s = { ...next }; render(); if (sheet.open && $('#cardou
   const req = s.invite?.req; if (req && s.invite.code !== knocked && !sheet.open) knock();
   if (!req && $('#knock')) shut();
 };
+// 인터넷이 없어도 앱이 열리게 한다. 처음 온 날에는 이미 받은 파일을 직접 담아둔다.
+async function offline() {
+  if (!navigator.serviceWorker) return;
+  try {
+    const first = !navigator.serviceWorker.controller; await navigator.serviceWorker.register('sw.js');
+    if (first) await (await caches.open('app')).addAll([...new Set(['/', '/__/firebase/init.json', ...performance.getEntriesByType('resource').map((e) => new URL(e.name)).filter((u) => u.origin === location.origin && !u.pathname.startsWith('/__/')).map((u) => u.pathname)])]);
+  } catch (e) { console.warn('오프라인 준비 실패', e); }
+}
 async function boot() {
   const host = location.hostname, hosted = /\.(web\.app|firebaseapp\.com)$/.test(host);
   // 로그인이 막히지 않도록 인증 주소와 같은 firebaseapp.com으로 모은다.
@@ -696,6 +738,7 @@ async function boot() {
     ui.real = true;
     const { firebaseStore } = await import('./store-firebase.js');
     store = firebaseStore(config, (n) => ui.demo || emit(n), fail);
+    if (!config.emulators) offline();
   } else render(true);
 }
 boot().catch((e) => { console.error(e); view.innerHTML = v.wait('화면을 불러오지 못했어요.', true); });
