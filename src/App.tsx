@@ -15,7 +15,7 @@ import {
 import { type ComponentProps, memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Banner } from './Banner';
 import { addMore, lossAfter, parseLeverage, recovery, scene, swing, swingKeep, timesLike } from './calc.js';
-import { knownLeverage, knownUnit, searchEtfs } from './etfs.js';
+import { closeOf, knownLeverage, knownUnit, loadEtfs, searchEtfs } from './etfs.js';
 import { MASCOT, pct, stage } from './scene.js';
 
 const LEVERAGES = [
@@ -37,7 +37,7 @@ const DOWN = colors.blue500;
 const NUM = { fontVariantNumeric: 'tabular-nums', textWrap: 'balance' } as const;
 
 type Unit = '$' | '원';
-type Calc = { name: string; L: number; buy: number; cur: number; today?: number; unit?: Unit }; // unit이 없으면 단위를 고르기 전 버전에서 저장한 계산이에요
+type Calc = { name: string; L: number; buy: number; cur: number; today?: number; unit?: Unit; day?: string }; // unit이 없으면 단위를 고르기 전 버전에서 저장한 계산이에요. day는 지금 가격이 자동으로 넣은 종가일 때 그 날짜예요
 // shortcut: 최근 계산은 이 기기 localStorage에만 저장해요. 기기를 바꾸면 사라져요. 로그인을 붙이면 서버 저장으로 바꿔요.
 const loadRecent = (): Calc[] => {
   try {
@@ -127,8 +127,8 @@ function describe(calc: Calc, variant: number) {
       calc.today === undefined
         ? ''
         : n
-          ? `오늘 ${pct(calc.today)}% 올랐네요! 오늘처럼 ${n}번만 더 오르면 본전이에요.`
-          : `${calc.today < 0 ? `오늘 ${pct(calc.today)}% 내렸네요.` : '오늘은'} 쉬어 가는 날이에요. 내일 다시 영차 해 봐요.`,
+          ? `오늘 ${pct(calc.today)}% 올랐네요! 오늘처럼 ${n}번 더 오르면 본전이에요.`
+          : `${calc.today < 0 ? `오늘 ${pct(calc.today)}% 내렸네요. ` : ''}오늘은 쉬어 가는 날이에요.`,
     big: (
       <>
         본주가 최소 <span style={{ color: up ? UP : DOWN }}>{`${up ? '▲' : '▼'} ${pct(r.under)}%`}</span> {up ? '올라야' : '내려야'} 본전이에요
@@ -139,6 +139,7 @@ function describe(calc: Calc, variant: number) {
     svg: stage(r.loss, cheer, comfort, { ...base, need: r.under, variant }),
   };
 }
+const SOURCE = '출처: 금융위원회·한국거래소(공공데이터포털)';
 const MASCOT_HTML = { __html: MASCOT };
 type View = NonNullable<ReturnType<typeof describe>>;
 
@@ -159,6 +160,18 @@ export function App() {
   const resultRef = useRef<HTMLDivElement>(null);
   const view = useMemo(() => calc && describe(calc, variant), [calc, variant]);
 
+  const [, setLoaded] = useState(false); // 새 목록이 오면 검색 결과를 다시 그려요
+  useEffect(() => void loadEtfs().then(setLoaded), []);
+
+  // 고른 종목의 최근 종가를 '지금 가격'에 넣어요. 사용자가 적거나 고친 가격은 건드리지 않아요
+  const autoCur = useRef('');
+  const fillClose = useCallback((name: string) => {
+    const prev = autoCur.current;
+    const next = closeOf(name)?.price ?? '';
+    autoCur.current = next;
+    setCur((c) => (c === '' || c === prev ? next : c));
+  }, []);
+
   // 시트를 닫으면(버튼·바깥 누르기·뒤로가기 모두) 화면 아래에 생긴 결과 카드로 내려가요
   const closeSheet = useCallback(() => {
     setSheet(false);
@@ -178,6 +191,7 @@ export function App() {
   const onName = useCallback((v: string) => {
     setQ(v);
     setShowHits(true);
+    fillClose(v);
     setUnit((u) => knownUnit(v) ?? u);
     const l = knownLeverage(v) ?? parseLeverage(v);
     if (l !== null && levLabel(l)) {
@@ -187,7 +201,7 @@ export function App() {
       setL(''); // 다른 종목으로 바꿔 적는 중이면 이전 종목의 배수를 남기지 않아요
       autoL.current = false;
     }
-  }, []);
+  }, [fillClose]);
   const pickL = useCallback((v: string) => {
     setL(v);
     autoL.current = false;
@@ -205,7 +219,9 @@ export function App() {
     localStorage.setItem('recent', JSON.stringify(next));
   };
 
-  const form: Calc = { name: q.trim() || '직접 입력', L: Number(L), buy: num(buy), cur: num(cur), unit, ...(!blankPct(today) && { today: num(today) / 100 }) };
+  const close = closeOf(q);
+  const day = close?.price === cur ? close.day : undefined;
+  const form: Calc = { name: q.trim() || '직접 입력', L: Number(L), buy: num(buy), cur: num(cur), unit, ...(!blankPct(today) && { today: num(today) / 100 }), ...(day && { day }) };
   const valid = !!L && form.buy > 0 && form.cur > 0 && !badPct(today);
   const hits = showHits ? searchEtfs(q) : [];
 
@@ -214,19 +230,20 @@ export function App() {
       <div style={{ position: 'relative' }}>
         <Top
           title={<Top.TitleParagraph size={22}>{'본주가 얼마나 움직여야\n본전일까요?'}</Top.TitleParagraph>}
-          subtitleBottom={<Top.SubtitleParagraph>레버리지·인버스 ETF 매수가와 지금 가격을 넣어 주세요.</Top.SubtitleParagraph>}
+          subtitleBottom={<Top.SubtitleParagraph>레버리지·인버스 ETF 매수가와 지금 가격을 넣어 주세요. 계산만 해 드려요. 투자 권유가 아니에요.</Top.SubtitleParagraph>}
         />
         <div className="mascot" dangerouslySetInnerHTML={MASCOT_HTML} />
       </div>
 
       <Field label="종목 이름 (선택)" placeholder="TQQQ, KODEX 레버리지" value={q} onText={onName} onBlur={hideHits} />
       {hits.length > 0 && (
-        <List>
+        <List style={{ maxHeight: 330, overflowY: 'auto' }}>
           {hits.map((e) => (
             <ListRow
               key={e.ticker + e.name}
               onClick={() => {
                 setQ(e.ticker ? `${e.ticker} ${e.name}` : e.name);
+                fillClose(e.ticker);
                 setUnit((u) => knownUnit(e.ticker || e.name) ?? u);
                 setL(String(e.L));
                 autoL.current = true;
@@ -283,6 +300,11 @@ export function App() {
           />
         </div>
       </div>
+      {day && (
+        <Text typography="t7" display="block" color={colors.grey600} style={{ padding: '0 24px 8px' }}>
+          {`${day} 종가를 넣었어요. 실시간 가격이 아니니, 지금과 다르면 고쳐 주세요. ${SOURCE}`}
+        </Text>
+      )}
       <PctField
         label="오늘 ETF 등락률 (선택)"
         placeholder="예: 3.2"
@@ -327,11 +349,14 @@ export function App() {
       )}
 
       <div style={{ padding: '0 24px' }}>
-        <Banner />
-        <Text typography="t7" color={colors.grey600} style={{ marginTop: 16 }}>
-          영차개미는 수학 계산만 보여 줘요. 투자 조언이나 매매 추천이 아니에요. 실제 ETF는 수수료, 환율, 괴리율, 매일 바뀌는 배수 때문에 계산과
-          다를 수 있어요. 투자 판단과 책임은 본인에게 있어요.
+        <Text typography="t6" fontWeight="bold" display="block" color={colors.grey800} style={{ marginTop: 24 }}>
+          투자 조언이나 매매 추천이 아니에요
         </Text>
+        <Text typography="t7" color={colors.grey700} style={{ marginTop: 4 }}>
+          영차개미는 넣은 숫자로 계산만 해요. 실제 ETF는 수수료, 환율, 괴리율, 매일 바뀌는 배수 때문에 계산과 다를 수 있어요. 투자 판단과 책임은
+          본인에게 있어요.
+        </Text>
+        <Banner />
       </div>
 
       <FixedBottomCTA disabled={!valid} onClick={() => run(form)}>
@@ -355,6 +380,11 @@ const ResultCard = memo(function ResultCard({ calc, view }: { calc: Calc; view: 
       <Text typography="t7" display="block" color={colors.grey600}>
         {calc.name}
       </Text>
+      {calc.day && (
+        <Text typography="t7" display="block" color={colors.grey600}>
+          {`${calc.day} 종가 기준이에요. 실시간 가격이 아니에요. ${SOURCE}`}
+        </Text>
+      )}
       {/* 인버스와 레버리지가 헷갈리지 않게, 본주가 어느 쪽으로 가야 하는지 색·삼각형으로 먼저 보여 줘요 */}
       <span
         style={{
@@ -529,7 +559,7 @@ function AddMore({ calc }: { calc: Calc }) {
   return (
     <div style={{ marginTop: 28 }}>
       <Text typography="t5" fontWeight="bold" color={colors.grey900}>
-        지금 가격에 더 사면 평단은?
+        더 샀을 때 평단은?
       </Text>
       <div style={{ display: 'flex', margin: '0 -20px' }}>
         <div style={{ flex: 1, minWidth: 0, marginRight: -14 }}>{field('가진 수량', have, setHave)}</div>
@@ -587,7 +617,7 @@ const ResultSheet = memo(function ResultSheet({ open, view, runs, onClose }: { o
         </Text>
         {view.r && (
           <Text typography="t7" color={colors.grey600} style={{ marginTop: 6 }}>
-            {view.up ? '올랐다 내렸다 하면 아래 숫자보다 더 올라야 본전이에요.' : '올랐다 내렸다 하면 아래 숫자보다 더 내려야 본전이에요.'}
+            {view.up ? '올랐다 내렸다 하면 아래 숫자보다 더 올라야 본전이에요.' : '올랐다 내렸다 하면 아래 숫자보다 더 내려야 본전이에요.'} 참고용 계산이고 투자 권유가 아니에요.
           </Text>
         )}
         {view.todayLine && (

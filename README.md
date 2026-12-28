@@ -15,5 +15,6 @@ npm run check      # 출시 전 기계 점검 (테스트 광고 ID, http, eval, 
 - 계산: `src/calc.js`
 - 종목 목록: `src/etfs.js`
 - 개미 그림: `src/scene.js`
-- 광고: `src/Banner.tsx`
+- 광고: `src/Banner.tsx` (`VITE_AD_BANNER_ID` 없이 빌드하면 광고 자리가 없어요)
+- ETF 목록 갱신: `.github/workflows/etfs.yml`이 평일마다 `scripts/update-etfs.mjs`를 돌려 `data` 가지의 `etf.json`에 올리고, 앱이 켜질 때 읽어요. 저장소 비밀값 `DATA_GO_KR_KEY`(필수), `SEC_CONTACT`(선택)가 있어야 하고, 워크플로 파일이 기본 가지(`main`)에 있어야 예약대로 돌아요.
 - 작업 규칙은 `CLAUDE.md`, 진행 상황은 `docs/duet-handoff.md`에 있어요.

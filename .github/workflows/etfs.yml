@@ -1,0 +1,28 @@
+# 평일마다 ETF 목록을 새로 받아 data 가지의 etf.json 하나로 올려요. 앱이 켜질 때 이 파일을 읽어요.
+# 저장소 Settings → Secrets and variables → Actions에 DATA_GO_KR_KEY(필수), SEC_CONTACT(선택)를 넣어야 움직여요.
+name: ETF 목록 갱신
+on:
+  schedule:
+    - cron: '23 5 * * 1-5' # 한국 시간 14:23. 전 영업일 자료가 오후 1시 이후에 올라와요
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [scripts/update-etfs.mjs, .github/workflows/etfs.yml]
+permissions:
+  contents: write
+concurrency: etf-data
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: 지난 목록 가져오기
+        run: git fetch -q --depth=1 origin data && git show FETCH_HEAD:etf.json > etf.json || true
+      - name: 새 목록 받기
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+        run: node scripts/update-etfs.mjs etf.json
+      - name: 바뀌었으면 data 가지에 올리기
+        run: bash scripts/publish-etfs.sh etf.json

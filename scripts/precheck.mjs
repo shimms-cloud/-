@@ -24,4 +24,5 @@ if (!ait) fails.push('.ait 파일이 없어요 → npm run build');
 else console.log(`${ait}: ${(statSync(ait).size / 1024 / 1024).toFixed(2)}MB (압축 해제 기준 100MB 이하여야 해요)`);
 
 if (fails.length) { console.log('✗ 고칠 것\n- ' + fails.join('\n- ')); process.exit(1); }
+if (!process.env.VITE_AD_BANNER_ID) console.log('! 광고 ID 없이 확인했어요. 광고를 넣으려면 VITE_AD_BANNER_ID=<콘솔 광고 ID>로 빌드해요.');
 console.log('✓ 기계 점검 통과. 뒤로가기·문구·스크린샷은 토스앱 테스트에서 직접 확인해요.');

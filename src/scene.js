@@ -234,7 +234,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
       for (const sc of [S, S * 0.8, S * 0.68]) {
         const h = TALL * sc, from = Array.from({ length: 50 }, (_, i) => i / 50).find((t) => at(t)[1] + 2 * h - 4 <= BOT);
         if (from === undefined || from > lead - 0.17) continue;
-        return `<g opacity="0">${hidden(1.1 + dur * 0.15)}${ride(`<g transform="translate(0 ${(2 * h - 4).toFixed(1)})">${ant(0, 0, opt(true, 0.2, sc))}</g><g transform="translate(0 ${h.toFixed(1)})">${ant(0, 0, opt(false, 0, sc))}</g>${shout(happy ? '하나 둘!' : '조금만 더…', 32, h)}`, from, lead - 0.05, dur)}</g>`;
+        return `<g opacity="0">${hidden(1.1 + dur * 0.15)}${ride(`<g transform="translate(0 ${(2 * h - 4).toFixed(1)})">${ant(0, 0, opt(true, 0.2, sc))}</g><g transform="translate(0 ${h.toFixed(1)})">${ant(0, 0, opt(false, 0, sc))}</g>${shout(happy ? '하나 둘!' : '천천히…', 32, h)}`, from, lead - 0.05, dur)}</g>`;
       }
       return carry();
     };
@@ -276,7 +276,7 @@ export function stage(loss, cheer, comfort, { need = 0, up = true, buy = 100, cu
           <path transform="translate(${bx + 26} ${skyY + 8})" d="M0 -11 A11 11 0 1 0 0 11 A14 14 0 0 1 0 -11Z" fill="#FFC531"/></g>`
         + star(ax - 12, skyY + 14, 1.6) + star(ax + 12, skyY + 6, 2.1) + star(bx + 2, skyY + 18, 2.5) + star(ax - 36, skyY + 28, 1.9)
         + ant(ax, ay, { office: true, pose: 'sit', face: fSad, s: S }) + ant(bx + 4, by, { pose: 'sit', face: 'worry', s: S, delay: 0.5 })
-        + say(down ? '내일은 괜찮을 거야' : '오늘은 쉬자', 2.4, 13);
+        + say(down ? '옆에 있을게' : '오늘은 쉬자', 2.4, 13);
     };
     // 꼬옥 안아 주기: 어깨를 감싸 안고, 작은 하트가 둥실둥실 올라가요
     const hug = () => {

@@ -1,7 +1,7 @@
-// shortcut: 이름·배수만 직접 정리한 목록이에요(가격 없음). 상장·폐지가 생기면 손으로 고쳐야 해요. 시세 계약이 되면 API로 바꿔요.
+// 앱에 기본으로 든 목록이에요(가격 없음). 새 목록(loadEtfs)을 못 받아도 이걸로 검색돼요.
 // 배수는 2026-12-22에 운용사·ETF 정보 사이트 검색 결과로 확인했어요. 확인 못 한 종목은 넣지 않았어요.
 // [티커, 이름, 배수] — 배수가 음수면 인버스
-export const ETFS = [
+const BASE = [
   ['TQQQ', 'ProShares UltraPro QQQ', 3], ['SQQQ', 'ProShares UltraPro Short QQQ', -3],
   ['QLD', 'ProShares Ultra QQQ', 2], ['QID', 'ProShares UltraShort QQQ', -2], ['PSQ', 'ProShares Short QQQ', -1],
   ['UPRO', 'ProShares UltraPro S&P500', 3], ['SPXU', 'ProShares UltraPro Short S&P500', -3],
@@ -73,13 +73,56 @@ export const ETFS = [
   ['0197X0', 'SOL SK하이닉스선물단일종목인버스2X', -2],
 ].map(([ticker, name, L]) => ({ ticker: String(ticker), name: String(name), L: Number(L) }));
 
+/** @type {{ ticker: string, name: string, L: number, close?: number }[]} */
+export let ETFS = BASE;
+let closeDay = ''; // 종가 기준일. 예: '12월 24일'
+
+// scripts/update-etfs.mjs가 평일마다 만드는 파일이에요. 앞 주소가 안 되면 뒤 주소로 받아요.
+const FEEDS = ['https://cdn.jsdelivr.net/gh/shimms-cloud/-@data/etf.json', 'https://raw.githubusercontent.com/shimms-cloud/-/data/etf.json'];
+export async function loadEtfs() {
+  for (const url of FEEDS) {
+    try {
+      const res = await fetch(url);
+      if (res.ok && useEtfs(await res.json())) return true;
+    } catch {
+      // 못 받으면 기본 목록과 직접 입력으로 그대로 써요
+    }
+  }
+  return false;
+}
+
+const isUs = (e) => /^[A-Z]+$/.test(e.ticker);
+export function useEtfs({ asOf, kr, us }, now = Date.now()) {
+  const read = (rows) =>
+    (Array.isArray(rows) ? rows : [])
+      .filter((r) => typeof r?.[0] === 'string' && typeof r[1] === 'string' && [3, 2, -1, -2, -3].includes(r[2]))
+      .map(([ticker, name, L, close]) => ({ ticker, name, L, close: close > 0 ? Number(close) : undefined }));
+  const fresh = [...read(us), ...read(kr)];
+  if (!fresh.length) return false;
+  const have = new Set(fresh.map((e) => e.ticker));
+  const krFresh = fresh.some((e) => !isUs(e));
+  // 국내 목록은 전체를 받으니 통째로 바꾸고, 미국은 SEC 목록에 없는 종목(원자재 등)이 있어서 기본 목록에 더해요
+  ETFS = [...BASE.filter((e) => !have.has(e.ticker) && (isUs(e) || !krFresh)), ...fresh];
+  const [, y, m, d] = /^(\d{4})(\d\d)(\d\d)$/.exec(asOf) ?? [];
+  const age = now - Date.parse(`${y}-${m}-${d}T00:00:00+09:00`);
+  closeDay = age >= 0 && age < 10 * 864e5 ? `${Number(m)}월 ${Number(d)}일` : ''; // 갱신이 멈춰 오래된 가격은 쓰지 않아요
+  return true;
+}
+
+// 티커로 고른 국내 종목의 최근 종가. 없거나 오래됐으면 null
+export function closeOf(q) {
+  const w = firstWord(q);
+  const e = closeDay && w && ETFS.find((x) => x.ticker.toLowerCase() === w);
+  return e?.close ? { price: e.close.toLocaleString('en-US'), day: closeDay } : null;
+}
+
 // 투자자들이 부르는 별명 → 검색어
 const ALIAS = { 곱버스: '200선물인버스2x', 티큐: 'tqqq', 속슬: 'soxl', 속스: 'soxs',
   엔비디아: 'nvd', 테슬라: 'tsl', 애플: 'aap', 마이크로소프트: 'msf', 아마존: 'amz', 구글: 'ggl', 메타: 'met', 팔란티어: 'pltr',
   마이크로스트래티지: 'mst', 비트코인: 'bitcoin', 이더리움: 'ethu', 금광: 'goldminers', 은: 'silver', 천연가스: 'naturalgas', 원유: 'crudeoil' };
 const norm = (s) => s.toLowerCase().replace(/\s+/g, '');
 
-export function searchEtfs(q, limit = 6) {
+export function searchEtfs(q, limit = 30) {
   const s = ALIAS[norm(q)] ?? norm(q);
   if (!s) return [];
   // 티커가 맞으면 그 종목만 보여요. 이름까지 찾으면 'TQQQ'에 'ShorT QQQ' 인버스가 섞여 나와요.
@@ -101,6 +144,6 @@ export function knownUnit(q) {
   const w = firstWord(q);
   let hits = known(w);
   if (!hits.length && w.length > 2) hits = ETFS.filter((e) => norm(e.name).startsWith(w));
-  const units = new Set(hits.map((e) => (/^[A-Z]+$/.test(e.ticker) ? '$' : '원')));
+  const units = new Set(hits.map((e) => (isUs(e) ? '$' : '원')));
   return units.size === 1 ? [...units][0] : null;
 }

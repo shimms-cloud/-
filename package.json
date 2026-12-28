@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build && ait build",
     "typecheck": "tsc --noEmit",
-    "test": "node src/calc.test.js",
+    "test": "node src/calc.test.js && node scripts/update-etfs.test.mjs",
     "check": "node scripts/precheck.mjs",
     "share": "vite build -c preview/vite.config.js && cp preview/dist/index.html docs/index.html"
   },

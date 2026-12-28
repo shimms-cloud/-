@@ -1,4 +1,4 @@
-import { ETFS, knownLeverage, knownUnit, searchEtfs } from './etfs.js';
+import { closeOf, ETFS, knownLeverage, knownUnit, searchEtfs, useEtfs } from './etfs.js';
 import assert from 'node:assert/strict';
 import { recovery, parseLeverage, scene, lossAfter, timesLike, addMore, swing, swingKeep } from './calc.js';
 
@@ -84,7 +84,7 @@ assert.equal(knownLeverage('TQQQ 적립'), 3);
 assert.equal(knownLeverage(''), null);
 assert.equal(knownLeverage('KODEX'), null);
 assert.equal(knownLeverage('엔비디아'), null); // 2배·−2배·−1배가 다 있어서 사용자가 골라요
-assert.ok(searchEtfs('엔비디아').length === 6 && searchEtfs('테슬라').length === 6);
+assert.ok(searchEtfs('엔비디아').length >= 6 && searchEtfs('테슬라').length >= 6);
 for (const a of ['애플', '마이크로소프트', '아마존', '구글', '메타', '팔란티어', '마이크로스트래티지', '비트코인', '이더리움', '금광', '은', '천연가스', '원유', '하이닉스', '삼성전자'])
   assert.ok(searchEtfs(a).length, a);
 assert.equal(searchEtfs('NVD')[0].ticker, 'NVD');
@@ -98,4 +98,21 @@ for (const e of ETFS) {
   const said = parseLeverage(e.name); // 이름이 말하는 배수와 목록이 어긋나면 오타예요
   if (said !== null) assert.equal(said, e.L, `${e.ticker} ${e.name}`);
 }
+
+// 새 목록 받기: 국내는 통째로 바꾸고, 미국은 더하고, 종가는 최근 것만 써요
+const day = (s) => Date.parse(`${s}T15:00:00+09:00`);
+const feed = { asOf: '20261224', kr: [['122630', 'KODEX 레버리지', 2, 20345], ['999990', '새 인버스', -1, 5000], ['bad', '이상한 배수', 7, 1]], us: [['NEWX', 'New 2X Long', 2], ['TQQQ', 'ProShares UltraPro QQQ', 3]] };
+assert.equal(closeOf('122630'), null); // 받기 전에는 가격이 없어요
+for (const broken of [{}, { kr: 'x' }, { kr: [], us: [] }]) assert.equal(useEtfs(broken), false);
+assert.equal(useEtfs(feed, day('2026-12-28')), true);
+assert.deepEqual(closeOf('122630 KODEX 레버리지'), { price: '20,345', day: '12월 24일' });
+assert.equal(closeOf('TQQQ'), null); // 미국은 가격을 받지 않아요
+assert.equal(closeOf(''), null);
+assert.equal(tickers('999990'), '999990');
+assert.equal(tickers('NEWX'), 'NEWX');
+assert.equal(tickers('BOIL'), 'BOIL');
+assert.equal(ETFS.filter((e) => e.ticker === 'TQQQ').length, 1);
+assert.ok(!ETFS.some((e) => e.ticker === '114800' || e.L === 7)); // 새 목록에 없는 국내 종목은 상장폐지로 봐요
+useEtfs(feed, day('2027-01-20'));
+assert.equal(closeOf('122630'), null); // 오래된 종가는 쓰지 않아요
 console.log('ok');
