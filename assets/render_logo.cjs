@@ -9,7 +9,7 @@ const fs = require('fs');
   const logo = MASCOT.replace(/^<svg[^>]*>/, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${w} ${w}" width="600" height="600" font-family="Jua">
     <filter id="line" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur in="SourceAlpha" stdDeviation="1.1"/><feComponentTransfer result="edge"><feFuncA type="linear" slope="14" intercept="-1.2"/></feComponentTransfer>
       <feFlood flood-color="#fff"/><feComposite in2="edge" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-    <rect x="${x}" y="${y}" width="${w}" height="${w}" fill="#8CCBFF"/><g filter="url(#line)">`).replace('</svg>', `${LOGO_BUBBLE}</g></svg>`);
+    <rect x="${x}" y="${y}" width="${w}" height="${w}" fill="#25346B"/><g filter="url(#line)">`).replace('</svg>', `${LOGO_BUBBLE}</g></svg>`);
   const font = `<style>@font-face{font-family:Jua;src:url(data:font/woff2;base64,${fs.readFileSync('../src/fonts/jua-scene.woff2').toString('base64')})}body{margin:0}</style>`;
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 600, height: 600 }, deviceScaleFactor: 1 });
