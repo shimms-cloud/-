@@ -1,11 +1,19 @@
 import { Device } from '@apps-in-toss/web-framework';
 import { adaptive } from '@toss/tds-colors';
 import {
-  Badge, Border, BottomInfo, BottomSheet, Checkbox, Chip, ChipItem, CTAButton, FixedBottomCTA, List, ListHeader, ListRow, Post,
-  Result, SearchField, SegmentedControl, TableRow, Top, useToast,
+  Badge, Border, BottomInfo, BottomSheet, Button, Chip, ChipItem, CTAButton, FixedBottomCTA, List, ListHeader, ListRow, Post,
+  Result, SearchField, SegmentedControl, TableRow, TextField, Top, useToast,
 } from '@toss/tds-mobile';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { donationFor, donations, gifts, kinds, plain, regionCodes, regionUrl, selectGifts, taxCredit, updated, won, type Gift, type Sort } from './gifts.ts';
+import {
+  daysLeft, donationFor, donations, FULL_CREDIT, gifts, homes, isHome, kinds, plain, pointsFor, regionCodes, regionUrl, selectGifts, updated, won,
+  YEAR_LIMIT, type Gift, type Sort,
+} from './gifts.ts';
+import { agreeAlert, canAlert, shareGift, useSaved } from './toss.ts';
+
+const amounts = [50_000, 100_000, 200_000, 300_000];
+const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const isHomeName = (v: unknown): v is string => v === '' || homes.includes(v as string);
 
 const regions = Object.keys(regionCodes);
 const counts = new Map<string, number>();
@@ -14,7 +22,7 @@ for (const g of gifts) counts.set(g.region, (counts.get(g.region) ?? 0) + 1);
 const hasAllStock = gifts.every((g) => g.soldOut !== null);
 
 const sortHelp: Record<Sort, string> = {
-  pick: '10만원까지는 기부금을 전액 공제받아요. 그 안에서 포인트가 큰 답례품부터 보여줘요.',
+  pick: '고른 기부금 안에서 포인트가 큰 답례품부터 보여줘요.',
   gift: '2025년 판매액이 발표된 답례품부터 보여줘요.',
   region: '2025년에 기부금이 많이 모인 지역부터 보여줘요.',
 };
@@ -29,6 +37,7 @@ function useOpen() {
 }
 
 const points = (g: Gift) => (g.points === null ? '공식 사이트에서 확인' : `${g.points.toLocaleString()}P`);
+const refund = (n: number) => (n > FULL_CREDIT ? `${won(FULL_CREDIT)}보다 많아요` : `최대 ${won(n)}`);
 const day = (d: string) => d.replaceAll('-', '. ');
 
 const onHash = (f: () => void) => {
@@ -39,6 +48,8 @@ const onHash = (f: () => void) => {
 export function App() {
   const hash = useSyncExternalStore(onHash, () => location.hash);
   const listScroll = useRef(0);
+  const [liked, setLiked] = useSaved('liked', [], isIds);
+  const [home, setHome] = useSaved('home', '', isHomeName);
   const id = hash.slice(1);
   const gift = gifts.find((g) => g.id === id);
 
@@ -48,9 +59,17 @@ export function App() {
   return (
     <>
       <div hidden={id !== ''}>
-        <GiftList onOpen={(g) => { listScroll.current = scrollY; location.hash = g.id; }} />
+        <GiftList liked={liked} home={home} onHome={setHome} onOpen={(g) => { listScroll.current = scrollY; location.hash = g.id; }} />
       </div>
-      {gift && <GiftDetail gift={gift} />}
+      {gift && (
+        <GiftDetail
+          key={id}
+          gift={gift}
+          home={home}
+          liked={liked.includes(id)}
+          onLike={() => setLiked(liked.includes(id) ? liked.filter((x) => x !== id) : [...liked, id])}
+        />
+      )}
       {id && !gift && (
         <Result
           title="답례품을 찾을 수 없어요"
@@ -62,38 +81,74 @@ export function App() {
   );
 }
 
-function GiftList({ onOpen }: { onOpen: (g: Gift) => void }) {
+function GiftList({ liked, home, onHome, onOpen }: {
+  liked: string[]; home: string; onHome: (r: string) => void; onOpen: (g: Gift) => void;
+}) {
+  const [budget, setBudget] = useState(100_000);
+  const [typed, setTyped] = useState<string | null>(null); // 직접 입력한 금액(만원). 버튼으로 고르면 null이에요
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState('');
   const [region, setRegion] = useState('');
   const [sort, setSort] = useState<Sort>('pick');
-  const [affordable, setAffordable] = useState(false);
+  const [within, setWithin] = useState(true);
+  const [onlyLiked, setOnlyLiked] = useState(false);
   const [inStock, setInStock] = useState(false);
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<'' | 'region' | 'home'>('');
+  const sheet = useRef<'region' | 'home'>('region'); // 닫히는 동안에도 제목과 목록이 바뀌지 않게 해요
+  if (picking) sheet.current = picking;
   const open = useOpen();
   // 목록에 아직 없는 지역도 공식 사이트의 그 지역 답례품으로 바로 갈 수 있게 해요.
   const near = query.trim() ? regions.filter((r) => plain(r).includes(plain(query))) : [];
   const place = region || (near.length === 1 ? near[0] : ''); // '남구'처럼 여러 곳이면 고르지 않아요
-  const found = selectGifts(gifts, { query, kind, region, affordable, inStock, sort });
-  const reset = () => { setQuery(''); setKind(''); setRegion(''); setAffordable(false); setInStock(false); };
+  const found = selectGifts(gifts, { query, kind, region, budget, within, only: onlyLiked ? liked : undefined, home, inStock, sort });
+  const reset = () => { setQuery(''); setKind(''); setRegion(''); setWithin(false); setOnlyLiked(false); setInStock(false); };
+  const homeRegion = home !== '' && place !== '' && isHome(place, home);
 
   return (
     <>
       <Top
-        title={<Top.TitleParagraph size={22}>고향사랑기부 답례품을{'\n'}찾아보세요</Top.TitleParagraph>}
-        subtitleBottom={<Top.SubtitleParagraph size={15}>얼마를 기부하면 받을 수 있는지 알려드려요</Top.SubtitleParagraph>}
+        title={
+          <Top.TitleParagraph size={22}>
+            {`${won(budget)} 기부하면\n${budget > FULL_CREDIT ? `${won(FULL_CREDIT)} 넘게` : `최대 ${won(budget)}을`} 돌려받아요`}
+          </Top.TitleParagraph>
+        }
+        subtitleBottom={<Top.SubtitleParagraph size={15}>{`답례품도 최대 ${pointsFor(budget).toLocaleString()}포인트까지 받아요`}</Top.SubtitleParagraph>}
       />
+      <Chip style={{ overflowX: 'auto' }} aria-label="기부금">
+        {amounts.map((a) => (
+          <ChipItem key={a} selected={typed === null && budget === a} onClick={() => { setTyped(null); setBudget(a); setWithin(true); }}>{won(a)}</ChipItem>
+        ))}
+        <ChipItem selected={typed !== null} onClick={() => setTyped(typed ?? '')}>직접 입력</ChipItem>
+      </Chip>
+      {typed !== null && (
+        <TextField
+          variant="box"
+          label="기부금"
+          labelOption="sustain"
+          suffix="만원"
+          inputMode="numeric"
+          autoFocus
+          value={typed}
+          help="1년에 2,000만원까지 기부할 수 있어요"
+          onChange={(e) => {
+            const man = Math.min(Number(e.target.value.replace(/\D/g, '')), YEAR_LIMIT / 10_000);
+            setTyped(man ? String(man) : '');
+            if (man) { setBudget(man * 10_000); setWithin(true); }
+          }}
+        />
+      )}
+      <Deadline />
       <SearchField
         value={query}
         placeholder="답례품이나 지역 검색"
         aria-label="답례품이나 지역 검색"
         onChange={(e) => {
-          if (!query) { setKind(''); setRegion(''); } // 검색을 시작하면 종류와 지역을 가리지 않고 찾아요
+          if (!query) { setKind(''); setRegion(''); setWithin(false); } // 검색을 시작하면 조건을 가리지 않고 찾아요
           setQuery(e.target.value);
         }}
         onDeleteClick={() => setQuery('')}
       />
-      <Chip wrap aria-label="답례품 종류">
+      <Chip style={{ overflowX: 'auto' }} aria-label="답례품 종류">
         {['', ...kinds].map((k) => (
           <ChipItem key={k} selected={kind === k} onClick={() => setKind(k)}>{k || '전체'}</ChipItem>
         ))}
@@ -105,11 +160,15 @@ function GiftList({ onOpen }: { onOpen: (g: Gift) => void }) {
           <SegmentedControl.Item value="region">지역순</SegmentedControl.Item>
         </SegmentedControl>
       </div>
-      <CheckRow label="10만원 이하 기부로 받는 것만" checked={affordable} onChange={setAffordable} />
-      {hasAllStock && <CheckRow label="품절 제외" checked={inStock} onChange={setInStock} />}
+      <Chip style={{ overflowX: 'auto' }} aria-label="조건">
+        <ChipItem selected={within} onClick={() => setWithin(!within)}>{`${won(budget)}으로 받는 것만`}</ChipItem>
+        <ChipItem selected={onlyLiked} onClick={() => { setOnlyLiked(!onlyLiked); setWithin(onlyLiked); }}>{`찜한 것만 ${liked.length || ''}`.trim()}</ChipItem>
+        <ChipItem selected={home !== ''} onClick={() => (home ? onHome('') : setPicking('home'))}>{home ? `${home} 빼는 중` : '사는 지역 빼기'}</ChipItem>
+        {hasAllStock && <ChipItem selected={inStock} onClick={() => setInStock(!inStock)}>품절 제외</ChipItem>}
+      </Chip>
       <ListHeader
         title={
-          <ListHeader.TitleSelector typography="t5" color={adaptive.grey800} fontWeight="bold" onClick={() => setPicking(true)}>
+          <ListHeader.TitleSelector typography="t5" color={adaptive.grey800} fontWeight="bold" onClick={() => setPicking('region')}>
             {region || '전체 지역'}
           </ListHeader.TitleSelector>
         }
@@ -117,7 +176,7 @@ function GiftList({ onOpen }: { onOpen: (g: Gift) => void }) {
         descriptionPosition="bottom"
         right={<ListHeader.RightText typography="t6" color={adaptive.grey600}>{`${found.length}개`}</ListHeader.RightText>}
       />
-      {place && (
+      {place && !homeRegion && (
         <ListRow
           withTouchEffect
           arrowType="right"
@@ -127,8 +186,12 @@ function GiftList({ onOpen }: { onOpen: (g: Gift) => void }) {
       )}
       {found.length === 0 ? (
         <Result
-          title={place && !counts.has(place) ? `${place} 답례품은 준비 중이에요` : '맞는 답례품이 없어요'}
-          description={place ? '공식 사이트에서 바로 볼 수 있어요.' : '다른 조건으로 찾아보세요.'}
+          title={homeRegion ? '사는 지역에는 기부할 수 없어요' : onlyLiked && liked.length === 0 ? '찜한 답례품이 없어요' : '맞는 답례품이 없어요'}
+          description={
+            homeRegion ? '다른 지역을 골라 주세요.'
+              : onlyLiked && liked.length === 0 ? '마음에 드는 답례품을 열고 찜해 보세요.'
+                : place ? '위에서 공식 사이트의 전체 목록을 볼 수 있어요.' : '다른 조건으로 찾아보세요.'
+          }
           button={<Result.Button onClick={reset}>조건 지우기</Result.Button>}
         />
       ) : (
@@ -145,7 +208,7 @@ function GiftList({ onOpen }: { onOpen: (g: Gift) => void }) {
                   type="3RowTypeA"
                   top={g.name}
                   middle={sort === 'region' ? `${g.region} · ${donation(g.region)}` : `${g.region} · ${sales(g)}`}
-                  bottom={g.points === null ? '필요한 기부금 확인 중' : `${won(donationFor(g.points))} 기부하면 받아요`}
+                  bottom={g.points === null ? '포인트는 공식 사이트에서 확인' : `${won(donationFor(g.points))} 기부하면 받아요`}
                 />
               }
               right={g.soldOut === null ? undefined : <Stock gift={g} />}
@@ -155,24 +218,67 @@ function GiftList({ onOpen }: { onOpen: (g: Gift) => void }) {
       )}
       <BottomInfo>
         <Post.Ul typography="t7">
+          <Post.Li>정부나 지자체가 운영하는 앱이 아니에요. 공개된 자료를 모아 보여줘요.</Post.Li>
+          <Post.Li>돌려받는 세금은 낸 세금이 적으면 줄어들 수 있어요.</Post.Li>
           <Post.Li>필요한 기부금은 포인트를 기부금의 30%로 받을 때 기준이에요. 지역마다 비율이 더 낮을 수 있어요.</Post.Li>
           <Post.Li>지역 기부액은 2025년에 모인 금액이에요. 언론 보도를 모은 값이라 공식 집계와 다를 수 있어요.</Post.Li>
           <Post.Li>{`답례품 목록은 ${day(updated)}에 고쳤어요.`}</Post.Li>
           <Post.Li>기부와 답례품 신청은 고향사랑e음에서 해요.</Post.Li>
         </Post.Ul>
       </BottomInfo>
-      <BottomSheet open={picking} onClose={() => setPicking(false)} header={<BottomSheet.Header>지역을 골라 주세요</BottomSheet.Header>}>
+      <BottomSheet
+        open={picking !== ''}
+        onClose={() => setPicking('')}
+        header={<BottomSheet.Header>{sheet.current === 'home' ? '사는 지역을 골라 주세요' : '지역을 골라 주세요'}</BottomSheet.Header>}
+        headerDescription={
+          sheet.current === 'home'
+            ? <BottomSheet.HeaderDescription>주민등록상 사는 지역에는 기부할 수 없어요. 고른 지역은 휴대폰에만 저장돼요.</BottomSheet.HeaderDescription>
+            : undefined
+        }
+      >
         <BottomSheet.Select
-          value={region}
-          onChange={(e) => { setRegion(e.target.value); setPicking(false); }}
-          options={[{ name: '전체 지역', value: '' }, ...regions.map((r) => ({ name: counts.has(r) ? `${r} (${counts.get(r)})` : r, value: r }))]}
+          value={sheet.current === 'home' ? home : region}
+          onChange={(e) => {
+            if (picking === 'home') onHome(e.target.value);
+            else { setRegion(e.target.value); setWithin(false); }
+            setPicking('');
+          }}
+          options={
+            sheet.current === 'home'
+              ? homes.map((r) => ({ name: r, value: r }))
+              : [{ name: '전체 지역', value: '' }, ...regions.map((r) => ({ name: counts.has(r) ? `${r} (${counts.get(r)})` : r, value: r }))]
+          }
         />
       </BottomSheet>
     </>
   );
 }
 
-function GiftDetail({ gift }: { gift: Gift }) {
+function Deadline() {
+  const { openToast } = useToast();
+  const left = daysLeft();
+  const alertable = canAlert();
+  if (left === null && !alertable) return null;
+  const title = left === null ? '기부 마감 알림 받기' : left === 0 ? '오늘까지 기부하면 올해 공제받아요' : `올해 공제까지 ${left}일 남았어요`;
+  const text = (
+    <ListRow.Texts type="2RowTypeA" top={title} bottom={alertable ? (left === null ? '12월에 한 번 알려드려요' : '마감 알림 받기') : '12월 31일까지 기부해 주세요'} />
+  );
+  if (!alertable) return <ListRow contents={text} />;
+  return (
+    <ListRow
+      withTouchEffect
+      arrowType="right"
+      contents={text}
+      onClick={async () => {
+        try { if (await agreeAlert()) openToast('기부 마감 전에 알려드릴게요.'); }
+        catch { openToast('알림을 신청하지 못했어요. 잠시 후 다시 시도해 주세요.'); }
+      }}
+    />
+  );
+}
+
+function GiftDetail({ gift, home, liked, onLike }: { gift: Gift; home: string; liked: boolean; onLike: () => void }) {
+  const { openToast } = useToast();
   const open = useOpen();
   const title = useRef<HTMLDivElement>(null);
   const need = gift.points === null ? null : donationFor(gift.points);
@@ -184,14 +290,28 @@ function GiftDetail({ gift }: { gift: Gift }) {
         <Top
           upper={<Top.UpperAssetContent content={<Emoji gift={gift} />} />}
           title={<Top.TitleParagraph size={22}>{gift.name}</Top.TitleParagraph>}
-          subtitleBottom={<Top.SubtitleParagraph size={15}>{gift.note || `${gift.region} 답례품이에요.`}</Top.SubtitleParagraph>}
+          subtitleBottom={<Top.SubtitleParagraph size={15}>{isHome(gift.region, home) ? '사는 지역이라 기부할 수 없어요.' : gift.note || `${gift.region} 답례품이에요.`}</Top.SubtitleParagraph>}
         />
+      </div>
+      <div style={{ display: 'flex', gap: 8, padding: '0 24px 16px' }}>
+        <Button size="medium" variant="weak" color={liked ? 'primary' : 'dark'} aria-pressed={liked} onClick={onLike}>{liked ? '찜했어요' : '찜하기'}</Button>
+        <Button
+          size="medium"
+          variant="weak"
+          color="dark"
+          onClick={async () => {
+            try {
+              await shareGift(gift.id, `${gift.region} 답례품 '${gift.name}'${need === null ? '' : `, ${won(need)} 기부하면 받아요`}`);
+            } catch { openToast('공유하지 못했어요. 잠시 후 다시 시도해 주세요.'); }
+          }}
+        >
+          공유하기
+        </Button>
       </div>
       {need !== null && (
         <>
           <TableRow align="space-between" left="필요한 기부금" right={won(need)} />
-          <TableRow align="space-between" left="돌려받는 세금" right={`최대 ${won(taxCredit(need))}`} />
-          <TableRow align="space-between" left="실제로 내는 돈" right={won(need - taxCredit(need))} />
+          <TableRow align="space-between" left="돌려받는 세금" right={refund(need)} />
           <Border variant="height16" />
         </>
       )}
@@ -204,12 +324,21 @@ function GiftDetail({ gift }: { gift: Gift }) {
         right={gift.soldOut === null ? '공식 사이트에서 확인' : `${gift.soldOut ? '품절' : '선택 가능'} (${day(gift.checkedOn!)} 확인)`}
       />
       <TableRow align="space-between" left="2025년 지역 기부액" right={donation(gift.region, '확인 중')} />
+      <Border variant="height16" />
+      <ListHeader title={<ListHeader.TitleParagraph typography="t5" fontWeight="bold">이렇게 받아요</ListHeader.TitleParagraph>} />
+      <div style={{ padding: '0 24px 16px' }}>
+        <Post.Ol typography="t6">
+          <Post.Li>{`고향사랑e음에 로그인하고 ${gift.region}에 기부해요.`}</Post.Li>
+          <Post.Li>기부금의 최대 30%를 포인트로 받아요.</Post.Li>
+          <Post.Li>답례품몰에서 포인트로 답례품을 신청해요.</Post.Li>
+        </Post.Ol>
+      </div>
       <BottomInfo>
         <Post.Ul typography="t7">
           <Post.Li>두 버튼 모두 고향사랑기부제 공식 사이트인 고향사랑e음으로 이동해요.</Post.Li>
           <Post.Li>기부한 지역의 답례품만 고를 수 있어요.</Post.Li>
           <Post.Li>포인트는 기부금의 최대 30%까지 받아요. 필요한 기부금은 30%로 계산했고, 지역마다 비율이 더 낮을 수 있어요.</Post.Li>
-          <Post.Li>세금은 2026년 기부분 기준으로 10만원까지 전액, 10만원 넘는 금액은 20만원까지 44%, 그 위는 16.5%를 돌려받아요.</Post.Li>
+          <Post.Li>세금은 10만원까지 전액, 넘는 금액은 일부를 돌려받아요. 일부 비율은 기부한 해와 지역에 따라 달라요.</Post.Li>
           <Post.Li>낸 세금이 적으면 돌려받는 금액도 줄어들 수 있어요.</Post.Li>
           <Post.Li>구성과 포인트는 바뀔 수 있어요. 신청하기 전에 공식 사이트에서 확인해 주세요.</Post.Li>
         </Post.Ul>
@@ -230,13 +359,4 @@ const Emoji = ({ gift }: { gift: Gift }) => (
 );
 const Stock = ({ gift }: { gift: Gift }) => (
   <Badge size="small" variant="weak" color={gift.soldOut ? 'elephant' : 'blue'}>{gift.soldOut ? '품절' : '선택 가능'}</Badge>
-);
-const CheckRow = ({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) => (
-  <ListRow
-    as="label"
-    border="none"
-    verticalPadding="small"
-    left={<Checkbox.Line size={24} checked={checked} onCheckedChange={onChange} />}
-    contents={<ListRow.Texts type="1RowTypeC" top={label} />}
-  />
 );

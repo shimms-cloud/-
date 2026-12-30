@@ -6,7 +6,10 @@
 - 자료 검사: `npm test`
 - 토스 콘솔에 올릴 파일 만들기: `npm run build` → `hometown-gifts.ait`
 
-답례품은 `src/gifts.json`에서 고쳐요. 모르는 값은 `null`로 두고, `soldOut`(품절 여부)을 적을 때는 확인한 날 `checkedOn`도 함께 적어요. 모든 답례품에 품절 여부가 채워지면 '품절 제외'가 자동으로 나타나요. 필요한 기부금과 세액공제는 `points`로 계산하고, 세율이 바뀌면 `src/gifts.ts`의 `taxCredit`을 고쳐요.
+답례품은 `src/gifts.json`에서 고쳐요. 모르는 값은 `null`로 두고, `soldOut`(품절 여부)을 적을 때는 확인한 날 `checkedOn`도 함께 적어요. 모든 답례품에 품절 여부가 채워지면 '품절 제외'가 자동으로 나타나요. 필요한 기부금은 `points`로 계산해요.
+
+- 세금: 전액 공제되는 10만원까지만 금액을 보여줘요. 한도가 바뀌면 `src/gifts.ts`의 `FULL_CREDIT`을 고쳐요. 넘는 금액은 2027년부터 공제율이 지역마다 달라져서, 공식 자료로 확인될 때까지 계산하지 않아요.
+- 토스 등록: 넣을 문구와 로고, 스크린샷은 `store/`에 있어요. appName을 바꾸면 `apps-in-toss.config.ts`와 `src/toss.ts`의 `APP`을 함께 고쳐요.
 
 ## 답례품 업데이트
 
