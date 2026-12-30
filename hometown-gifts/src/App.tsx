@@ -1,7 +1,7 @@
 import { Device } from '@apps-in-toss/web-framework';
 import { adaptive } from '@toss/tds-colors';
 import {
-  Badge, Border, BottomInfo, BottomSheet, Checkbox, Chip, ChipItem, FixedBottomCTA, List, ListHeader, ListRow, Post,
+  Badge, Border, BottomInfo, BottomSheet, Checkbox, Chip, ChipItem, CTAButton, FixedBottomCTA, List, ListHeader, ListRow, Post,
   Result, SearchField, SegmentedControl, TableRow, Top, useToast,
 } from '@toss/tds-mobile';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -17,6 +17,8 @@ const sortHelp: Record<Sort, string> = {
   gift: '2025년 판매액이 발표된 답례품부터 보여줘요.',
   region: '2025년에 기부금이 많이 모인 지역부터 보여줘요.',
 };
+
+const DONATE_URL = 'https://ilovegohyang.go.kr/donation/donation-main.html';
 
 const points = (g: Gift) => (g.points === null ? '공식 사이트에서 확인' : `${g.points.toLocaleString()}P`);
 const day = (d: string) => d.replaceAll('-', '. ');
@@ -153,6 +155,9 @@ function GiftDetail({ gift }: { gift: Gift }) {
   const { openToast } = useToast();
   const title = useRef<HTMLDivElement>(null);
   const need = gift.points === null ? null : donationFor(gift.points);
+  const open = async (url: string) => {
+    try { await Device.openURL(url); } catch { openToast('페이지를 열지 못했어요. 잠시 후 다시 시도해 주세요.'); }
+  };
   useEffect(() => title.current?.focus(), []);
 
   return (
@@ -183,6 +188,7 @@ function GiftDetail({ gift }: { gift: Gift }) {
       <TableRow align="space-between" left="2025년 지역 기부액" right={donation(gift.region, '확인 중')} />
       <BottomInfo>
         <Post.Ul typography="t7">
+          <Post.Li>두 버튼 모두 고향사랑기부제 공식 사이트인 고향사랑e음으로 이동해요.</Post.Li>
           <Post.Li>기부한 지역의 답례품만 고를 수 있어요.</Post.Li>
           <Post.Li>포인트는 기부금의 최대 30%까지 받아요. 필요한 기부금은 30%로 계산했고, 지역마다 비율이 더 낮을 수 있어요.</Post.Li>
           <Post.Li>세금은 2026년 기부분 기준으로 10만원까지 전액, 10만원 넘는 금액은 20만원까지 44%, 그 위는 16.5%를 돌려받아요.</Post.Li>
@@ -190,13 +196,10 @@ function GiftDetail({ gift }: { gift: Gift }) {
           <Post.Li>구성과 포인트는 바뀔 수 있어요. 신청하기 전에 공식 사이트에서 확인해 주세요.</Post.Li>
         </Post.Ul>
       </BottomInfo>
-      <FixedBottomCTA
-        onClick={async () => {
-          try { await Device.openURL(gift.url); } catch { openToast('페이지를 열지 못했어요. 잠시 후 다시 시도해 주세요.'); }
-        }}
-      >
-        고향사랑e음에서 보기
-      </FixedBottomCTA>
+      <FixedBottomCTA.Double
+        leftButton={<CTAButton color="dark" variant="weak" onClick={() => open(gift.url)}>답례품 보기</CTAButton>}
+        rightButton={<CTAButton onClick={() => open(DONATE_URL)}>기부하러 가기</CTAButton>}
+      />
     </>
   );
 }
