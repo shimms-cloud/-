@@ -5,10 +5,11 @@ import {
   Result, SearchField, SegmentedControl, TableRow, Top, useToast,
 } from '@toss/tds-mobile';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { donationFor, donations, gifts, selectGifts, taxCredit, won, type Gift, type Sort } from './gifts.ts';
+import { donationFor, donations, gifts, kinds, plain, regionCodes, regionUrl, selectGifts, taxCredit, updated, won, type Gift, type Sort } from './gifts.ts';
 
-const kinds = ['농축산물', '수산물', '가공식품', '생활용품', '관광·체험', '상품권'];
-const regions = [...new Set(gifts.map((g) => g.region))].sort((a, b) => (donations[b] ?? -1) - (donations[a] ?? -1));
+const regions = Object.keys(regionCodes);
+const counts = new Map<string, number>();
+for (const g of gifts) counts.set(g.region, (counts.get(g.region) ?? 0) + 1);
 // 품절 여부가 일부만 채워졌을 때 거르면 멀쩡한 답례품이 사라져 보여요.
 const hasAllStock = gifts.every((g) => g.soldOut !== null);
 
@@ -19,6 +20,13 @@ const sortHelp: Record<Sort, string> = {
 };
 
 const DONATE_URL = 'https://ilovegohyang.go.kr/donation/donation-main.html';
+
+function useOpen() {
+  const { openToast } = useToast();
+  return async (url: string) => {
+    try { await Device.openURL(url); } catch { openToast('페이지를 열지 못했어요. 잠시 후 다시 시도해 주세요.'); }
+  };
+}
 
 const points = (g: Gift) => (g.points === null ? '공식 사이트에서 확인' : `${g.points.toLocaleString()}P`);
 const day = (d: string) => d.replaceAll('-', '. ');
@@ -62,6 +70,10 @@ function GiftList({ onOpen }: { onOpen: (g: Gift) => void }) {
   const [affordable, setAffordable] = useState(false);
   const [inStock, setInStock] = useState(false);
   const [picking, setPicking] = useState(false);
+  const open = useOpen();
+  // 목록에 아직 없는 지역도 공식 사이트의 그 지역 답례품으로 바로 갈 수 있게 해요.
+  const near = query.trim() ? regions.filter((r) => plain(r).includes(plain(query))) : [];
+  const place = region || (near.length === 1 ? near[0] : ''); // '남구'처럼 여러 곳이면 고르지 않아요
   const found = selectGifts(gifts, { query, kind, region, affordable, inStock, sort });
   const reset = () => { setQuery(''); setKind(''); setRegion(''); setAffordable(false); setInStock(false); };
 
@@ -105,10 +117,18 @@ function GiftList({ onOpen }: { onOpen: (g: Gift) => void }) {
         descriptionPosition="bottom"
         right={<ListHeader.RightText typography="t6" color={adaptive.grey600}>{`${found.length}개`}</ListHeader.RightText>}
       />
+      {place && (
+        <ListRow
+          withTouchEffect
+          arrowType="right"
+          onClick={() => open(regionUrl(place))}
+          contents={<ListRow.Texts type="2RowTypeA" top={`${place} 답례품 모두 보기`} bottom="공식 사이트로 이동해요" />}
+        />
+      )}
       {found.length === 0 ? (
         <Result
-          title="맞는 답례품이 없어요"
-          description="다른 조건으로 찾아보세요."
+          title={place && !counts.has(place) ? `${place} 답례품은 준비 중이에요` : '맞는 답례품이 없어요'}
+          description={place ? '공식 사이트에서 바로 볼 수 있어요.' : '다른 조건으로 찾아보세요.'}
           button={<Result.Button onClick={reset}>조건 지우기</Result.Button>}
         />
       ) : (
@@ -137,6 +157,7 @@ function GiftList({ onOpen }: { onOpen: (g: Gift) => void }) {
         <Post.Ul typography="t7">
           <Post.Li>필요한 기부금은 포인트를 기부금의 30%로 받을 때 기준이에요. 지역마다 비율이 더 낮을 수 있어요.</Post.Li>
           <Post.Li>지역 기부액은 2025년에 모인 금액이에요. 언론 보도를 모은 값이라 공식 집계와 다를 수 있어요.</Post.Li>
+          <Post.Li>{`답례품 목록은 ${day(updated)}에 고쳤어요.`}</Post.Li>
           <Post.Li>기부와 답례품 신청은 고향사랑e음에서 해요.</Post.Li>
         </Post.Ul>
       </BottomInfo>
@@ -144,7 +165,7 @@ function GiftList({ onOpen }: { onOpen: (g: Gift) => void }) {
         <BottomSheet.Select
           value={region}
           onChange={(e) => { setRegion(e.target.value); setPicking(false); }}
-          options={[{ name: '전체 지역', value: '' }, ...regions.map((r) => ({ name: r, value: r }))]}
+          options={[{ name: '전체 지역', value: '' }, ...regions.map((r) => ({ name: counts.has(r) ? `${r} (${counts.get(r)})` : r, value: r }))]}
         />
       </BottomSheet>
     </>
@@ -152,12 +173,9 @@ function GiftList({ onOpen }: { onOpen: (g: Gift) => void }) {
 }
 
 function GiftDetail({ gift }: { gift: Gift }) {
-  const { openToast } = useToast();
+  const open = useOpen();
   const title = useRef<HTMLDivElement>(null);
   const need = gift.points === null ? null : donationFor(gift.points);
-  const open = async (url: string) => {
-    try { await Device.openURL(url); } catch { openToast('페이지를 열지 못했어요. 잠시 후 다시 시도해 주세요.'); }
-  };
   useEffect(() => title.current?.focus(), []);
 
   return (
@@ -197,7 +215,7 @@ function GiftDetail({ gift }: { gift: Gift }) {
         </Post.Ul>
       </BottomInfo>
       <FixedBottomCTA.Double
-        leftButton={<CTAButton color="dark" variant="weak" onClick={() => open(gift.url)}>답례품 보기</CTAButton>}
+        leftButton={<CTAButton color="dark" variant="weak" onClick={() => open(gift.url ?? regionUrl(gift.region))}>답례품 보기</CTAButton>}
         rightButton={<CTAButton onClick={() => open(DONATE_URL)}>기부하러 가기</CTAButton>}
       />
     </>

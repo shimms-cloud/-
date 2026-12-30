@@ -1,4 +1,5 @@
-import data from './gifts.json' with { type: 'json' };
+import bundled from './gifts.json' with { type: 'json' };
+import codes from './regions.json' with { type: 'json' };
 
 export type Gift = {
   id: string;
@@ -13,14 +14,57 @@ export type Gift = {
   soldOut: boolean | null;
   /** 품절 여부를 확인한 날(YYYY-MM-DD). soldOut을 적으면 꼭 함께 적어요. */
   checkedOn: string | null;
-  url: string;
+  /** 답례품 상세 주소. 모르면 null이고, 지역 답례품 목록으로 연결해요. */
+  url: string | null;
   source: string;
 };
 export type Sort = 'pick' | 'gift' | 'region';
 
+export type Data = { updated: string; donations: Record<string, number>; gifts: Gift[] };
+
+/** 기부할 수 있는 전국 지자체 243곳과 고향사랑e음 지역 코드(2026년 7월 개편 기준) */
+export const regionCodes: Record<string, string> = codes;
+export const kinds = ['농축산물', '수산물', '가공식품', '생활용품', '관광·체험', '상품권'];
+
+/** 내려받은 목록은 화면에 쓰기 전에 검사해요. 하나라도 이상하면 통째로 버리고 앱에 든 목록을 써요. */
+export function isData(d: any): d is Data {
+  try {
+    return /^\d{4}-\d\d-\d\d$/.test(d.updated) && d.gifts.length > 0
+      && Object.values(d.donations).every((v) => typeof v === 'number')
+      && new Set(d.gifts.map((g: Gift) => g.id)).size === d.gifts.length
+      && d.gifts.every((g: Gift) => [g.id, g.name, g.emoji, g.note].every((v) => typeof v === 'string')
+        && g.region in regionCodes && kinds.includes(g.kind)
+        && (g.points === null || g.points > 0) && (g.sales === null || g.sales > 0)
+        && (g.soldOut === null ? g.checkedOn === null : typeof g.soldOut === 'boolean' && /^\d{4}-\d\d-\d\d$/.test(g.checkedOn!))
+        && (g.url === null || /^https:\/\/(www\.)?ilovegohyang\.go\.kr\//.test(g.url)));
+  } catch { return false; }
+}
+
+const LATEST = 'https://raw.githubusercontent.com/shimms-cloud/-/main/hometown-gifts/src/gifts.json';
+const SAVED = 'gifts';
+
+function saved(): Data | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVED)!);
+    return isData(d) && d.updated > bundled.updated ? d : null;
+  } catch { return null; }
+}
+
+/** 최신 목록을 받아 둬요. 보던 화면이 바뀌지 않게 다음에 앱을 켤 때부터 써요. 실패하면 지금 목록을 그대로 써요. */
+export async function saveLatest() {
+  try {
+    const d = await (await fetch(LATEST)).json();
+    if (isData(d)) localStorage.setItem(SAVED, JSON.stringify(d));
+  } catch { /* 인터넷이 끊겼거나 저장 공간이 없어요 */ }
+}
+
+const data: Data = saved() ?? bundled;
+export const updated = data.updated;
 export const gifts: Gift[] = data.gifts;
 /** 2025년 지역 기부액(억원) */
 export const donations: Record<string, number> = data.donations;
+
+export const regionUrl = (region: string) => `https://ilovegohyang.go.kr/goods/searchGoods.html?type=L&locgov=${regionCodes[region]}`;
 
 /** 답례품을 받는 데 필요한 기부금(원). 포인트를 법정 상한인 30%로 받을 때 기준이고, 1,000원 단위로 올려요. */
 export const donationFor = (points: number) => Math.ceil((points * 10) / 3 / 1000) * 1000;
@@ -34,7 +78,7 @@ export function won(n: number) {
   return `${[man && `${man.toLocaleString()}만`, rest && rest.toLocaleString()].filter(Boolean).join(' ') || 0}원`;
 }
 
-const plain = (s: string) => s.replace(/\s/g, '').toLowerCase();
+export const plain = (s: string) => s.replace(/\s/g, '').toLowerCase();
 
 export function selectGifts(
   list: Gift[],

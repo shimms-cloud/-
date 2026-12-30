@@ -1,17 +1,26 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { donationFor, donations, gifts, selectGifts, taxCredit, won } from './gifts.ts';
+import { donationFor, donations, gifts, isData, regionCodes, selectGifts, taxCredit, won } from './gifts.ts';
+
+const data = JSON.parse(readFileSync(new URL('./gifts.json', import.meta.url), 'utf8'));
 
 test('답례품 자료가 올바르다', () => {
-  assert.equal(new Set(gifts.map((g) => g.id)).size, gifts.length);
-  for (const g of gifts) {
-    assert.match(new URL(g.url).hostname, /^(www\.)?ilovegohyang\.go\.kr$/, g.id);
-    assert.equal(new URL(g.url).protocol, 'https:', g.id);
-    assert.ok(['농축산물', '수산물', '가공식품', '생활용품', '관광·체험', '상품권'].includes(g.kind), g.id);
-    assert.ok(g.points === null || g.points > 0, g.id);
-    assert.equal(g.soldOut === null, g.checkedOn === null, `${g.id}: 품절 여부와 확인한 날은 함께 적어요`);
-    if (g.checkedOn) assert.match(g.checkedOn, /^\d{4}-\d\d-\d\d$/, g.id);
-  }
+  assert.ok(isData(data));
+});
+
+test('이상한 자료는 받지 않는다', () => {
+  const [g] = data.gifts;
+  assert.ok(isData({ ...data, gifts: [g] }));
+  for (const bad of [{ url: 'https://ilovegohyang.go.kr.evil.com/' }, { url: 'javascript:alert(1)' }, { region: '없는 곳' }, { kind: '기타' }, { points: 0 }, { soldOut: true, checkedOn: null }, { name: null }])
+    assert.equal(isData({ ...data, gifts: [{ ...g, ...bad }] }), false, JSON.stringify(bad));
+  for (const bad of [null, {}, [], { ...data, updated: undefined }, { ...data, gifts: [] }, { ...data, gifts: [g, g] }]) assert.equal(isData(bad), false);
+});
+
+test('전국 지자체 243곳의 코드가 겹치지 않는다', () => {
+  assert.equal(Object.keys(regionCodes).length, 243);
+  assert.equal(new Set(Object.values(regionCodes)).size, 243);
+  assert.deepEqual(['경북 영주시', '전남 담양군', '광주 남구', '인천 검단구'].map((r) => regionCodes[r]), ['47210', '12710', '12270', '28290']);
 });
 
 test('필요한 기부금과 세액공제를 계산한다', () => {
