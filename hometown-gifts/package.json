@@ -1,0 +1,26 @@
+{
+  "name": "hometown-gifts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "test": "node --test src/gifts.test.ts",
+    "build": "tsc && vite build && ait build"
+  },
+  "dependencies": {
+    "@apps-in-toss/web-framework": "^3.13.0",
+    "@emotion/react": "^11.14.0",
+    "@toss/tds-colors": "^0.1.0",
+    "@toss/tds-mobile": "^2.5.1",
+    "@toss/tds-mobile-ait": "^2.5.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
